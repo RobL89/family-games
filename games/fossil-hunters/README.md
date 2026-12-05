@@ -1,6 +1,6 @@
 # Fossil Hunters
 
-An artifact game for about 6 to 8: dig up bones at real fossil sites (Isle of Wight, Surrey, Lyme Regis, Morrison, Kem Kem, Hell Creek, Gobi), rebuild each skeleton from its jigsaw-cut bones, work out the animal from clues, see it come to life and collect it in a Field Guide. One level. Where it came from (link, version, date taken) is its `source` in `games.json`.
+An artifact game for about 6 to 8: dig up bones at real fossil sites (Isle of Wight, Surrey, Lyme Regis, Morrison, Kem Kem, Hell Creek, Gobi), clean them in the prep lab, rebuild each skeleton from its jigsaw-cut bones, work out the animal from clues, see it come to life and collect it in a Field Guide. One level. Where it came from (link, version, date taken) is its `source` in `games.json`.
 
 **Files:**
 - The maker's game, exactly as she made it, never edited: `original.html` (her `index.html`), `lib/three.min.js` (for her 3D museum, hidden for now), `pics/bones/`, `pics/cut3/` and `pics/life/`. Taken as a ZIP (P87); the page title ends "(Copy)", from how it was taken (P69). Her own notes for editing it are at the top of `original.html`.
@@ -13,8 +13,9 @@ An artifact game for about 6 to 8: dig up bones at real fossil sites (Isle of Wi
 
 **Its own rules:**
 - No game over; a wrong pick says which clue rules it out.
-- Its own Sound button and Read to me buttons.
-- For grown-ups testing, its dig-finished card names the animal and has a "Testing: give me every bone" button, as its maker made it.
+- Few words, for children who can't read yet (from her 1 Dec version): speaker icons read things out, icons for most buttons, "?" opens a hand animation. No Sound button: sound is always on in the game, and the launcher's switch silences it.
+- A prep lab (bones cleaned before they're rebuilt) and a site card that pops up over the globe when a dot is tapped (no list of sites).
+- Her earlier testing helpers ("Testing: give me every bone") are gone from the 1 Dec version.
 - Needs the internet only for its fonts (Google Fonts); without them it uses other fonts. three.js comes with it; it would load it from cdnjs only if its own copy failed.
 
 **Levels and rounds:** its own: skeletons, finds, digs and the last site, all in the child's explorer save.

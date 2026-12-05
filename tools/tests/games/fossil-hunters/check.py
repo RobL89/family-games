@@ -39,20 +39,22 @@ def start_exploring(pg, fr):
     pg.wait_for_timeout(1500)
 
 
-def dig_here(pg, fr):
-    """Opens the dig at the site picked on the map."""
+def dig_here(pg, fr, f):
+    """Opens the dig at the map's site: its site card, as a tap on its dot opens it, then Dig here."""
+    f.evaluate("showSite([SITE.id])"); pg.wait_for_timeout(400)
     fr.locator('#wInfo [data-dig]').click()
     pg.wait_for_timeout(1200)
 
 
-def every_bone(pg, f):
-    """The maker's own testing button: every bone of this site's animals (the game saves then)."""
-    f.evaluate("document.getElementById('fillBtn').click()")
+def go_site(pg, f, site):
+    """Goes to another dig site, as Dig here on its card does (the game saves the site then)."""
+    f.evaluate(f"goSite('{site}')")
     pg.wait_for_timeout(1500)
 
 
 def skeletons(save):
-    return sorted(((save or {}).get('sk') or {}).keys())
+    """Where the explorer is digging: the mark of their progress here."""
+    return (save or {}).get('site')
 
 
 def sheet_progress(pid):
@@ -79,12 +81,12 @@ with sync_playwright() as pw:
                 on(f, 'world') and not on(f, 'who') and "Sam's expedition" in fr.locator('#wSub').inner_text())
         c.check(f'{name}: nothing wider than the screen', f.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
         pg.screenshot(path=f'{OUT}/2-{name}-map.png')
-        dig_here(pg, fr)
+        dig_here(pg, fr, f)
         c.check(f'{name}: Dig here opens the dig and its welcome', not on(f, 'world') and on(f, 'intro'))
         fr.locator('#startBtn').click(); pg.wait_for_timeout(800)
         c.check(f'{name}: Start digging shows the rock face', fr.locator('#dig').is_visible() and not on(f, 'intro'))
         pg.screenshot(path=f'{OUT}/3-{name}-dig.png')
-        fr.locator('#fgBtn').click(); pg.wait_for_timeout(800)
+        f.evaluate("document.getElementById('fgBtn').click()"); pg.wait_for_timeout(800)  # in a side rail on some sizes
         c.check(f'{name}: the Field Guide has no Switch explorer', on(f, 'guide') and not fr.locator('#gWho').is_visible())
         c.check(f'{name}: sound on is left alone', not f.evaluate(SOUND_STATE)['flag'])
         ctx.close()
@@ -95,12 +97,12 @@ with sync_playwright() as pw:
     ctx, pg = c.page(browser, 1366, 768)
     fr, f = c.open_game(pg, wait=5000)
     start_exploring(pg, fr)
-    dig_here(pg, fr)
-    every_bone(pg, f)
+    dig_here(pg, fr, f)
+    go_site(pg, f, 'lyme')
     sam_id = mine(pg, 'p_sam')
     sam_skeletons = skeletons(stored(pg, f'fossilHunters.player.{sam_id}'))
-    c.check("Sam's explorer is the game's only one, with this site's skeletons",
-            listed(pg) == ['Sam'] and len(sam_skeletons) >= 1, (listed(pg), sam_skeletons))
+    c.check("Sam's explorer is the game's only one, digging at Lyme Regis",
+            listed(pg) == ['Sam'] and sam_skeletons == 'lyme', (listed(pg), sam_skeletons))
 
     def switch_to(pid):
         pg.click('#home'); pg.wait_for_selector('.home')
@@ -126,18 +128,17 @@ with sync_playwright() as pw:
     pg.click('#home'); pg.wait_for_selector('.home'); pg.wait_for_timeout(2500)
     in_sheet = [sheet_progress(p).get('explorer', {}).get('name') for p in ('p_sam', 'p_alex')]
     c.check("the Sheet holds each child's own explorer", in_sheet == ['Sam', 'Alex'], in_sheet)
-    c.check("Sam's skeletons are in the Sheet", skeletons(sheet_progress('p_sam').get('save')) == sam_skeletons)
+    c.check("Sam's dig site is in the Sheet", skeletons(sheet_progress('p_sam').get('save')) == sam_skeletons)
     ctx.close()
 
     # 3. The explorer follows the child to another device (P77, P78).
     two, pg2 = c.page(browser, 1366, 768)
     fr2, f2 = c.open_game(pg2, wait=7000)
     sid2 = mine(pg2, 'p_sam')
-    c.check("device 2: Sam's explorer from device 1 is there, skeletons and all",
+    c.check("device 2: Sam's explorer from device 1 is there, at Lyme Regis",
             sid2 == sam_id and on(f2, 'world') and skeletons(stored(pg2, f'fossilHunters.player.{sid2}')) == sam_skeletons,
             (sid2, sam_id))
-    fr2.locator('#wList button').nth(1).click(); pg2.wait_for_timeout(600)  # Surrey
-    dig_here(pg2, fr2)
+    go_site(pg2, f2, 'surrey')
     # A fully played explorer (every bone of every animal placed and named, many extra finds) stays small.
     full = f2.evaluate("""() => {
       const sk = {}, order = Object.keys(BONES);
@@ -171,9 +172,9 @@ with sync_playwright() as pw:
     pg3.wait_for_timeout(9000)  # the answer, the restart and the explorer put back
     f3 = pg3.frames[1]
     back = mine(pg3, 'p_sam')
-    c.check("late Sheet: Sam's explorer from the Sheet is put back, skeletons and all",
-            fresh != sam_id and back == sam_id and on(f3, 'world') and skeletons(stored(pg3, f'fossilHunters.player.{back}')) == sam_skeletons,
-            (fresh, back, sam_id))
+    c.check("late Sheet: Sam's explorer from the Sheet is put back, at Surrey",
+            fresh != sam_id and back == sam_id and on(f3, 'world') and skeletons(stored(pg3, f'fossilHunters.player.{back}')) == 'surrey',  # where device 2 left Sam
+            (fresh, back, sam_id, on(f3, 'world'), on(f3, 'who'), skeletons(stored(pg3, f'fossilHunters.player.{back}'))))
     pg3.click('#home'); pg3.wait_for_selector('.home'); pg3.wait_for_timeout(2500)
     c.check("late Sheet: the Sheet still holds Sam's explorer, not the new one",
             sheet_progress('p_sam').get('explorer', {}).get('id') == sam_id, sheet_progress('p_sam').get('explorer'))
