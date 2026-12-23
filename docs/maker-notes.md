@@ -34,6 +34,8 @@ game, please:
    - Paint Trail: its key paintTrail.save.v1 as { v: 1, start, at, lands: [{ done, runs, run }] },
      one journey and no player picker (the launcher keeps one for each child); and, for its tests,
      #startPick, #mapScreen, #landScreen, #landPic, #playScreen, #board, #pots, #end and #nextBtn.
+     Its Print button works in the launcher through #printBtn and the page's variable DL, used as
+     DL.save({ filename, data }); keep both, and jspdf.umd.min.js beside the page.
 3. Keep sound and speech going through the browser's normal audio, so the launcher's sound-off
    switch still works.
 4. Don't use real family names in the game's text (the launcher's copy is public).

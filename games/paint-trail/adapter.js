@@ -16,8 +16,11 @@
 //      it's newer (P78). The game saves after every block painted; changes are passed on within
 //      2 seconds.
 //   3. Sound off (P67): its sounds are silent.
-// Its Print button needs claude.ai's own downloads, so the game keeps it hidden here, as its maker
-// says. Its full-screen button is left as it is: the wrapper's frame allows it.
+//   4. Print works here too (P95). The game makes an A4 PDF of the puzzle and saves it with
+//      claude.ai's own downloads (its variable DL); without those it hides its Print button. The
+//      adapter gives it an ordinary browser download instead and shows the button. The PDF maker
+//      is her own copy beside the page (jspdf.umd.min.js), so no other site is needed.
+// Its full-screen button is left as it is: the wrapper's frame allows it.
 
 import { connect } from '../../shared/bridge.js';
 import { soundOff } from '../_common/sound-off/sound-off.js';
@@ -78,8 +81,30 @@ const progress = keepProgress(fg, {
 const inWrapper = child && window.parent !== window;
 const ready = inWrapper ? useMine() : true;
 
+// Print (P95): saves a file as an ordinary browser download, in the shape the game expects.
+const downloads = {
+  async save({ filename, data }) {
+    const url = URL.createObjectURL(data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // give the browser time to save it
+  },
+};
+function allowPrint() {
+  try {
+    /* global DL */
+    DL = downloads; // the game's own variable; if a later version has no DL this throws and the button stays hidden
+    document.getElementById('printBtn').hidden = false;
+  } catch { /* no Print in this version */ }
+}
+
 fg.onStart((start) => {
   if (start.standalone || !ready) return; // on its own, or reloading
   if (start.sound === false) soundOff();
+  allowPrint();
   progress.begin(start.state); // false: a newer journey put back, and the page reloads once
 });

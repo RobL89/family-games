@@ -85,7 +85,13 @@ with sync_playwright() as pw:
         pots = f.evaluate("[...document.querySelectorAll('#pots .pot')].map(p => p.getBoundingClientRect()).every(r => r.top >= 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1)")
         c.check(f'{name}: every paint pot is on the screen', pots)
         c.check(f'{name}: nothing wider than the screen', f.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-        c.check(f"{name}: no Print button (it needs claude.ai's downloads)", not fr.locator('#printBtn').is_visible())
+        with pg.expect_download(timeout=15000) as got:  # Print saves the puzzle as an A4 PDF (P95)
+            fr.locator('#printBtn').click()
+        pdf = f'{OUT}/puzzle-{name}.pdf'
+        got.value.save_as(pdf)
+        c.check(f'{name}: Print saves the puzzle as a PDF', got.value.suggested_filename == 'Paint Trail - Coral Bay 1.pdf'
+                and open(pdf, 'rb').read(5) == b'%PDF-', got.value.suggested_filename)
+        c.check(f'{name}: ...and the puzzle is still there to paint', fr.locator('#board').is_visible() and not fr.locator('#dlg').is_visible())
         paint(pg, fr, f, 4)
         pg.screenshot(path=f'{OUT}/3-{name}-painting.png')
         paint(pg, fr, f)
@@ -200,7 +206,8 @@ with sync_playwright() as pw:
     ctx, pg = c.page(browser, 1366, 768)
     pg.goto(BASE + 'games/paint-trail/original.html'); pg.wait_for_timeout(3000)
     c.check('runs on its own, as its maker made it',
-            pg.locator('#startPick').is_visible() and pg.locator('script[data-fg-adapter]').count() == 0)
+            pg.locator('#startPick').is_visible() and pg.locator('script[data-fg-adapter]').count() == 0
+            and pg.evaluate("document.getElementById('printBtn').hidden"))
     ctx.close()
     browser.close()
 

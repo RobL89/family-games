@@ -16,7 +16,7 @@ An artifact game for about 4 to 8: colour by number, on a journey across ten flo
 - Pictures before words: nothing is read aloud.
 - A land opens when the one before is finished; the starting place opens the earlier ones too.
 - **Grown-ups** (on the map, code 1234): open every land, colour all the islands, change the starting place, or start again. These are saved in that child's journey only.
-- **Print** needs claude.ai's downloads, so it stays hidden in the launcher.
+- **Print** (on the painting screen) saves an A4 PDF of the puzzle, with its colour key and no answer picture. In claude.ai it uses claude.ai's downloads; here the adapter saves it as an ordinary download (P95).
 - **Full screen** hides the wrapper's bar until it's pressed again.
 - Needs the internet only for its fonts (Google Fonts); without them it uses other fonts.
 
