@@ -31,6 +31,9 @@ game, please:
      and fossilHunters.player.<id>, each save with its name and badge; #who with its .on class,
      #whoList and its .whoTile[data-id] tiles, #whoNew, #whoName, #whoGo, #whoEdit, #whoCancel
      and #gWho.
+   - Paint Trail: its key paintTrail.save.v1 as { v: 1, start, at, lands: [{ done, runs, run }] },
+     one journey and no player picker (the launcher keeps one for each child); and, for its tests,
+     #startPick, #mapScreen, #landScreen, #landPic, #playScreen, #board, #pots, #end and #nextBtn.
 3. Keep sound and speech going through the browser's normal audio, so the launcher's sound-off
    switch still works.
 4. Don't use real family names in the game's text (the launcher's copy is public).

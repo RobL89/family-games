@@ -1,0 +1,901 @@
+Paint Trail map maker. Two Python files, for Blender 5.3 as a Python module (pip install bpy scikit-image scipy numpy pillow).
+Save each part under the name given, then run:
+  python make_sky.py wide 1.8 16 wide.png mask
+  python make_sky.py tall 1.6 16 tall.png mask
+  python backdrops.py wide 1 16 out   and   python backdrops.py tall 1 16 out   (scenes behind the easel; save as land-wide-N.webp and land-tall-N.webp, quality 78)
+Pictures: save as map-wide.webp / map-tall.webp (quality 80); the masks, as white with alpha, as map-wide-land.png / map-tall-land.png.
+The *_data.json files it writes are MAPS.w and MAPS.t in index.html.
+
+
+==================== models.py ====================
+# Small 3D models for the Paint Trail map, built from code. Units are map pixels; +x right, +y away from the viewer, +z up.
+import numpy as np, math
+from skimage.measure import marching_cubes
+from scipy.spatial import ConvexHull
+R=np.random.RandomState(7)
+def rot(V,a,ax='z'):
+    c,s=math.cos(a),math.sin(a);M={'z':[[c,-s,0],[s,c,0],[0,0,1]],'x':[[1,0,0],[0,c,-s],[0,s,c]],'y':[[c,0,s],[0,1,0],[-s,0,c]]}[ax];return V@np.array(M).T
+def mv(g,x=0,y=0,z=0,s=1,a=0,ax='z'):
+    V,F=g;s=np.array(s) if np.ndim(s) else s;return rot(np.asarray(V,float)*s,a,ax)+np.array([x,y,z]),F
+def box(x,y,z,w,d,h):
+    V=np.array([[i,j,k] for k in(0,1) for j in(-.5,.5) for i in(-.5,.5)])*[w,d,h]+[x,y,z]
+    return V,[(0,2,3,1),(4,5,7,6),(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5)]
+def lathe(prof,n=20,x=0,y=0,z=0):
+    a=np.arange(n)*2*math.pi/n;V=np.array([[r*math.cos(t)+x,r*math.sin(t)+y,h+z] for r,h in prof for t in a]);m=len(prof)
+    F=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(m-1) for j in range(n)]
+    F.append(tuple(range((m-1)*n,m*n)));F.append(tuple(range(n-1,-1,-1)));return V,F
+cyl=lambda x,y,z,r,h,r2=None,n=16:lathe([(r,0),(r if r2 is None else r2,h)],n,x,y,z)
+def sph(x,y,z,r,sx=1,sy=1,sz=1,n=14):return mv(lathe([(max(1e-3,math.sin(t))*r,-math.cos(t)*r) for t in np.linspace(0,math.pi,n//2+2)],n),x,y,z,[sx,sy,sz])
+def rod(p,q,r,r2=None,n=8):
+    p,q=np.array(p,float),np.array(q,float);d=q-p;L=np.linalg.norm(d);d/=L;u=np.cross(d,[0,0,1] if abs(d[2])<.9 else [1,0,0]);u/=np.linalg.norm(u);v=np.cross(d,u);r2=r if r2 is None else r2
+    t=np.arange(n)*2*math.pi/n;c=np.cos(t)[:,None]*u+np.sin(t)[:,None]*v
+    V=np.vstack([p+c*r,q+c*r2]);return V,[(j,(j+1)%n,n+(j+1)%n,n+j) for j in range(n)]+[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]
+def gable(x,y,z,w,d,h,o=2):
+    V=np.array([[-w/2-o,-d/2-o,0],[w/2+o,-d/2-o,0],[w/2+o,d/2+o,0],[-w/2-o,d/2+o,0],[-w/2-o,0,h],[w/2+o,0,h]])+[x,y,z];return V,[(0,1,5,4),(2,3,4,5),(3,0,4),(1,2,5),(0,3,2,1)]
+def pyramid(x,y,z,w,h,steps=0):
+    if not steps:return np.array([[-w/2,-w/2,0],[w/2,-w/2,0],[w/2,w/2,0],[-w/2,w/2,0],[0,0,h]])+[x,y,z],[(0,1,4),(1,2,4),(2,3,4),(3,0,4),(0,3,2,1)]
+    return cat(*[box(x,y,z+h*i/steps,w*(1-i/steps),w*(1-i/steps),h/steps) for i in range(steps)])
+def cat(*gs):
+    V=[];F=[];n=0
+    for v,f in gs:V.append(v);F+=[tuple(i+n for i in q) for q in f];n+=len(v)
+    return np.vstack(V),F
+def rock(r,seed=0,flat=.7,n=26):
+    q=np.random.RandomState(seed);p=q.normal(size=(n,3));p/=np.linalg.norm(p,axis=1)[:,None];p*=r*(.75+.3*q.rand(n,1));p[:,2]=np.abs(p[:,2])*flat*1.25-r*.12;h=ConvexHull(p);F=[]
+    for s,e in zip(h.simplices,h.equations):
+        a,b,c=p[s];F.append(tuple(s) if np.dot(np.cross(b-a,c-a),e[:3])>0 else tuple(s[::-1]))
+    return p,F
+def sdf(caps,res=.8,k=2.0):
+    """smooth blend of tapered rods [(x,y,z),(x,y,z),r1,r2] into one body"""
+    P=np.array([c[0] for c in caps]+[c[1] for c in caps],float);m=max(max(c[2],c[3]) for c in caps)+3;lo=P.min(0)-m;hi=P.max(0)+m
+    ax=[np.arange(l,h,res) for l,h in zip(lo,hi)];X=np.stack(np.meshgrid(*ax,indexing='ij'),-1);S=0
+    for a,b,r1,r2 in caps:
+        a=np.array(a,float);b=np.array(b,float);d=b-a;t=np.clip(((X-a)@d)/max(d@d,1e-6),0,1);S=S+np.exp(-(np.linalg.norm(X-a-t[...,None]*d,axis=-1)-(r1+(r2-r1)*t))/k)
+    v,f,_,_=marching_cubes(np.log(S+1e-30)*k,0,spacing=(res,)*3);return v+lo,[tuple(q) for q in f]
+def cards(P,N,s,seed=1,asp=1.0):
+    """lots of little leaves at points P"""
+    q=np.random.RandomState(seed);n=len(P);u=q.normal(size=(n,3));u-=N*(u*N).sum(1)[:,None]*.75;u/=np.linalg.norm(u,axis=1)[:,None];v=np.cross(N,u);v/=np.linalg.norm(v,axis=1)[:,None]+1e-9;z=(s*(.6+.8*q.rand(n)))[:,None]
+    V=np.stack([P-u*z,P-v*z*.55*asp,P+u*z,P+v*z*.55*asp],1).reshape(-1,3);return V,[(4*i,4*i+1,4*i+2,4*i+3) for i in range(n)]
+def blobleaf(cs,n,s,seed=1):
+    q=np.random.RandomState(seed);cs=np.array(cs,float);w=cs[:,3]**2;i=q.choice(len(cs),n,p=w/w.sum());d=q.normal(size=(n,3));d/=np.linalg.norm(d,axis=1)[:,None];d[:,2]=np.where(d[:,2]<-.5,-d[:,2],d[:,2]);r=cs[i,3:4]*(.72+.33*q.rand(n,1))
+    return cards(cs[i,:3]+d*r,d,s,seed)
+def core(cs,k=.8):return cat(*[sph(x,y,z,r*k,n=8) for x,y,z,r in cs])
+
+M={}   # name -> list of (geometry, material)
+def broad(seed,h=30,w=11,mat='leaf',n=1500):
+    q=np.random.RandomState(seed);cs=[(0,0,h*.66,w*.8)]+[(math.cos(a)*w*.55,math.sin(a)*w*.55,h*(.5+.22*q.rand()),w*(.45+.2*q.rand())) for a in np.arange(6)*1.047+q.rand()]
+    return[(rod((0,0,-2),(0,0,h*.5),1.9,1.1),'bark'),(core(cs),mat+'d'),(blobleaf(cs,n,1.7,seed),mat)]
+for i in range(4):M[f'tree{i}']=broad(i,30+i*2,11+i*.6)
+for i in range(3):M[f'jung{i}']=broad(20+i,34+i*5,12+i,'jungle',1700)
+M['tree4']=broad(9,28,10.5,'leaf2')
+def fir(seed,h=36,snow=False):
+    q=np.random.RandomState(seed);P=[];N=[]
+    for t in np.linspace(0,1,13):
+        z=5+t*(h-6);r=(1-t)*h*.29+.6;m=int(30+130*(1-t));a=q.rand(m)*6.283;d=np.sqrt(q.rand(m))*r;P.append(np.stack([np.cos(a)*d,np.sin(a)*d,z-d*.45+q.rand(m)*1.2],1));N.append(np.stack([np.cos(a)*.5,np.sin(a)*.5,np.ones(m)*.8],1))
+    P=np.vstack(P);N=np.vstack(N);N/=np.linalg.norm(N,axis=1)[:,None];o=[(rod((0,0,-2),(0,0,h*.8),1.6,.5),'bark'),(lathe([(h*.2,5),(.2,h*.95)],10),'fird'),(cards(P,N,1.9,seed),'fir')]
+    if snow:i=q.rand(len(P))<.55;o.append((cards(P[i]+[0,0,.9],N[i],2.0,seed+5),'snow'))
+    return o
+for i in range(3):M[f'fir{i}']=fir(i,32+i*6);M[f'sfir{i}']=fir(i+7,30+i*7,True)
+def palm(seed,h=34):
+    q=np.random.RandomState(seed);lean=6*(q.rand()-.5)*2;pts=[(lean*t*t,0,h*t) for t in np.linspace(0,1,7)];g=[rod(pts[i],pts[i+1],1.7-.12*i,1.6-.12*i) for i in range(6)];V=[];F=[]
+    for a in np.arange(11)*.571+q.rand():
+        L=13+q.rand()*4;up=.25+q.rand()*.55;prev=None
+        for t in np.linspace(.04,1,13):
+            c=np.array([lean+math.cos(a)*L*t,math.sin(a)*L*t,h+L*(up*t*1.7-1.15*t*t*(.7+up))]);s=np.array([-math.sin(a),math.cos(a),0])
+            wd=3.6*math.sin(math.pi*min(1,t*.8+.18))
+            for sg in(-1,1):
+                f=np.array([math.cos(a),math.sin(a),0]);n=len(V);V+=[c-f*.55,c+f*.55,c+s*sg*wd+f*1.6+[0,0,-wd*.5]];F.append((n,n+1,n+2))
+    return[(cat(*g),'palmbark'),((np.array(V),F),'palm'),(cat(*[sph(lean+math.cos(a)*1.6,math.sin(a)*1.6,h-1.2,1.2,n=8) for a in(0,2,4)]),'coco')]
+for i in range(4):M[f'palm{i}']=palm(i,28+i*4)
+def acacia(seed):
+    q=np.random.RandomState(seed);cs=[(math.cos(a)*r,math.sin(a)*r,27+q.rand()*2.5,5.2) for r,m in((0,1),(8,6),(15,10)) for a in np.arange(m)*6.283/m+q.rand()]
+    P,F=blobleaf(cs,2200,1.6,seed);P=P*[1,1,.42]+[0,0,16];return[(rod((0,0,-2),(1,0,14),2,1.3),'bark')]+[(rod((1,0,12),(math.cos(a)*10,math.sin(a)*10,27),1.1,.5),'bark') for a in(0,1.3,2.6,3.9,5.2)]+[((P,F),'acacia'),(mv(core(cs,.7),0,0,16,[1,1,.4]),'acaciad')]
+for i in range(2):M[f'acacia{i}']=acacia(i)
+def bush(seed,mat='leaf',r=5):
+    q=np.random.RandomState(seed);cs=[(q.normal()*r*.6,q.normal()*r*.45,r*.55,r*(.6+.3*q.rand())) for _ in range(5)];return[(core(cs),mat+'d'),(blobleaf(cs,500,1.4,seed),mat)]
+for i in range(3):M[f'bush{i}']=bush(i);M[f'jbush{i}']=bush(i+9,'jungle',6)
+def grass(seed,mat,h=6,m=60,sp=5):
+    q=np.random.RandomState(seed);V=[];F=[]
+    for _ in range(m):
+        a=q.rand()*6.283;d=math.sqrt(q.rand())*sp;x,y=math.cos(a)*d,math.sin(a)*d;t=q.normal(size=2)*h*.28;hh=h*(.6+.6*q.rand());n=len(V);u=q.rand()*3.14;V+=[(x-math.cos(u)*.5,y-math.sin(u)*.5,0),(x+math.cos(u)*.5,y+math.sin(u)*.5,0),(x+t[0],y+t[1],hh)];F.append((n,n+1,n+2))
+    return[((np.array(V),F),mat)]
+for i in range(3):M[f'dry{i}']=grass(i,'drygrass',8);M[f'tuft{i}']=grass(i,'grass',6)
+def fern(seed):
+    q=np.random.RandomState(seed);V=[];F=[]
+    for a in np.arange(12)*.5236+q.rand():
+        L=8+q.rand()*3
+        for t in np.linspace(.08,1,11):
+            c=np.array([math.cos(a)*L*t,math.sin(a)*L*t,1+L*(1.1*t-1.05*t*t)]);s=np.array([-math.sin(a),math.cos(a),0]);f=np.array([math.cos(a),math.sin(a),0]);w=2.3*(1-t)+.3
+            for g in(-1,1):n=len(V);V+=[c-f*.45,c+f*.45,c+s*g*w+f*.8];F.append((n,n+1,n+2))
+    return[((np.array(V),F),'fern')]
+for i in range(2):M[f'fern{i}']=fern(i)
+def flowers(seed,cols):
+    q=np.random.RandomState(seed);o=[(grass(seed,'grass',4,50,7)[0][0],'grass')]
+    for c in cols:
+        P=np.stack([q.normal(size=16)*4,q.normal(size=16)*3,3+q.rand(16)*2],1);o.append((cards(P,np.tile([0,-.4,.9],(16,1)),1.25,seed,1.8),c))
+    return o
+M['flow0']=flowers(1,['red','yellow']);M['flow1']=flowers(2,['pink','white']);M['flow2']=flowers(3,['purple','yellow'])
+for i in range(4):
+    for m in('rock','sandrock','moonrock','redrock'):M[f'{m}{i}']=[(rock(5+i*1.3,i),m)]+([(mv(rock(3,i+10),6,-2,0),m)] if i%2 else [])
+    M[f'snowrock{i}']=[(rock(6+i,i),'rock'),(mv(rock(5+i*.8,i),0,.6,2.2,[1,1,.75]),'snow')]
+def cactus(s):
+    o=[rod((0,0,-1),(0,0,15),2,1.8),sph(0,0,15,1.85,n=10)]
+    for g,z in((-1,6),(1,8.5)):o+=[rod((0,0,z),(g*5,0,z),1.3),sph(g*5,0,z,1.35,n=8),rod((g*5,0,z),(g*5,0,z+5.5),1.3),sph(g*5,0,z+5.5,1.35,n=8)]
+    return[(cat(*o),'cactus')]
+M['cactus0']=cactus(0)
+def crystals(seed,mat):
+    q=np.random.RandomState(seed);o=[]
+    for i in range(7):
+        a=q.rand()*6.28;L=7+q.rand()*11;t=q.rand()*.5;d=np.array([math.cos(a)*t,math.sin(a)*t,1]);d/=np.linalg.norm(d);p=np.array([math.cos(a)*3,math.sin(a)*3,-1]);o+=[rod(p,p+d*L*.75,1.7,1.7,6),rod(p+d*L*.75,p+d*L,1.7,.05,6)]
+    return[(cat(*o),mat)]
+M['crys0']=crystals(1,'crysA');M['crys1']=crystals(4,'crysB')
+# --- farm
+def house(w=20,d=15,h=11,wall='plaster',roof='roofred',win='glasslit',rh=9):
+    o=[(box(0,0,-2,w,d,h+2),wall),(gable(0,0,h,w,d,rh),roof),(box(0,-d/2-.1,0,4,.8,7),'wood')]
+    for x in(-w*.32,w*.32):o+=[(box(x,-d/2-.1,h*.42,3.6,.7,3.8),win),(box(x,-d/2-.05,h*.38,4.6,.6,4.8),'white')]
+    o+=[(box(w*.28,d*.18,h+rh*.35,2.6,2.6,rh*.8),'brick')];return o
+M['house']=house();M['cottage']=house(17,13,9,'plaster','thatch');M['cabin']=house(26,18,11,'logs','snow',rh=11)
+M['barn']=[(box(0,0,-2,40,26,20),'barnred'),(gable(0,0,18,40,26,15,2.5),'roofgrey'),(box(0,-13.2,0,13,1,14),'white'),(box(-3.1,-13.6,.8,5.4,1,12.4),'barnred'),(box(3.1,-13.6,.8,5.4,1,12.4),'barnred'),(box(-14,-13.2,7,5,1,5),'white'),(box(14,-13.2,7,5,1,5),'white'),(cyl(30,2,-2,7.5,33),'metal'),(lathe([(7.8,31),(6.5,35),(3.5,38),(.1,39)],18,30,2),'metal')]
+M['windmill']=[(lathe([(8.5,-2),(5.6,32)],14),'plaster'),(lathe([(6.4,32),(5,36),(.1,40)],14),'roofred'),(box(0,-8.2,0,4,1,7),'wood'),(rod((0,-8.5,33),(0,-4,33),1),'wood')]+[(mv(cat(box(0,0,2,.9,.5,17),box(1.9,0,4,3.6,.25,14)),0,-8.6,33,1,a,'y'),'sail') for a in(.4,1.97,3.54,5.11)]
+M['hay']=[(mv(cyl(0,0,-5,4.6,10,n=18),0,0,4.4,1,1.57,'y'),'hay')]
+M['crop']=[(cat(*[mv(grass(i,'x',6,34,3.4)[0][0],i*6-24,j*5-5,0) for i in range(9) for j in range(3)]),'wheat')]
+M['cabbage']=[(cat(*[mv(cards(*(lambda q:(q*2,q))(np.random.RandomState(i*3+j).normal(size=(14,3))*[.6,.6,.45]),1.5,i),i*6-21,j*6-6,1) for i in range(8) for j in range(3)]),'leaf2')]
+M['tractor']=[(box(3,0,5,15,7,6),'tgreen'),(box(-5,0,6,8,8,5),'tgreen'),(box(-5,0,11,7,7.4,6),'glass'),(box(-5,0,17,9,9,1),'tgreen'),(rod((7,1.5,10),(7,1.5,16),.6),'dark')]+[(mv(cyl(0,0,-1.4,r,2.8,n=18),x,y,r-.5,1,1.57,'x'),'tyre') for x,y,r in((-5,-5,5.4),(-5,5,5.4),(8,-4.5,3.3),(8,4.5,3.3))]+[(mv(cyl(0,0,-1.6,r,3.2,n=14),x,y,z,1,1.57,'x'),'yellow') for x,y,z,r in((-5,-5,4.9,2.4),(8,-4.5,2.8,1.4))]
+M['fence']=[(cat(*[box(x,0,-1,1.2,1.2,7) for x in range(-18,19,9)],box(0,0,2,38,.7,1),box(0,0,4.4,38,.7,1)),'wood')]
+def quad(body,legs,head,tail,mat,extra=[],res=.55,k=.9):return[(sdf([body]+[((x,y,body[2]*.0+z),(x,y,0),r,r*.8) for x,y,z,r in legs]+head+tail,res,k),mat)]+extra
+M['sheep']=[(blobleaf([(x,0,5,3.2) for x in(-2.5,0,2.5)],500,.9,2),'wool'),(core([(x,0,5,3.4) for x in(-2.5,0,2.5)],.92),'wool'),(sph(6,0,6.3,1.7,1.3),'dark'),(cat(*[rod((x,y,3),(x,y,0),.6) for x in(-2.8,2.8) for y in(-1.3,1.3)]),'dark')]
+M['cow']=[(sdf([((-5,0,8.5),(4,0,9),3.9,3.7),((5,0,10),(9,0,12.5),2.4,1.9),((9,0,12.5),(12.5,0,11),1.8,1.3)]+[((x,y,8),(x,y,0),1.2,.8) for x in(-5.5,4) for y in(-2,2)]+[((-8.5,0,10),(-9.5,0,3.5),.6,.4)],.6,.7),'cowhide')]
+# --- bay and pirates
+def ship(L=46,sail='sailw',masts=(-9,9),flag='red',emblem=False):
+    P=[];n=17
+    for t in np.linspace(-1,1,n):
+        w=8.5*max(0.02,1-abs(t)**2.6)**.6;sh=9+7*t*t+(3 if t<-.55 else 0)
+        P.append([(t*L/2*(.86 if j in(0,) else 1),y*w,z) for j,(y,z) in enumerate(((0,-2),(-.75,1),(-1,sh*.6),(-1.02,sh),(1.02,sh),(1,sh*.6),(.75,1)))])
+    V=np.array(P).reshape(-1,3);m=7;F=[(i*m+j,(i+1)*m+j,(i+1)*m+(j+1)%m,i*m+(j+1)%m) for i in range(n-1) for j in range(m)]
+    o=[((V,F),'hull'),(rod((L/2-3,0,15),(L/2+10,0,21),.8,.4),'wood'),(box(-L*.36,0,12,L*.2,13,7),'hull')]
+    for x in masts:
+        H=46 if x==masts[-1] else 40;o.append((rod((x,0,4),(x,0,H),1,.6),'wood'))
+        for z0,z1,w in((13,H*.52,11),(H*.56,H*.86,8.2)):
+            g=np.linspace(-1,1,9);S=np.array([[x+3.4*(1-(2*b-1)**2)*(1-.5*a*a)+.8,a*w*(1-.12*b),z0+(z1-z0)*b] for b in np.linspace(0,1,7) for a in g]);o.append(((S,[(i*9+j,i*9+j+1,(i+1)*9+j+1,(i+1)*9+j) for i in range(6) for j in range(8)]),sail));o.append((rod((x+.4,-w,z1+.3),(x+.4,w,z1+.3),.5),'wood'))
+        o.append(((np.array([[x,0,H],[x,0,H-5],[x-9,1,H-3.4],[x-9,1,H+.6]]),[(0,1,2,3)]),flag))
+    o.append((cat(*[box(x,-8.8,6.2,2.2,1,2) for x in(-12,-6,0,6,12)]),'dark'));return[(mv(g,0,0,0,1,-2.45),m) for g,m in o]
+M['galleon']=ship(56,'sailw',(-13,3,17),'dark')
+def dinghy(c):
+    o=ship(22,'sailw',(),'red')[:1];o=[(mv(g,0,0,-1,[1,1,.62]),'white') for g,m in o];tri=lambda a,b,c:(np.array([a,b,c],float),[(0,1,2)]);return o+[(rod((0,0,2),(0,0,32),.6),'wood'),(tri((-1,0,7),(-1,0,31),(-12,5,7)),c),(tri((1,0,7),(1,0,27),(11,-5,6)),'sailw')]
+M['dinghy']=dinghy('red');M['dinghy2']=dinghy('orange')
+M['rowboat']=[(mv(g,0,0,-1.5,[1,1,.5]),'wood') for g,m in ship(20,'sailw',(),'red')[:1]]
+def umb(c1,c2,seed=0):
+    n=16;a=np.arange(n)*2*math.pi/n;t=lambda r,z:np.stack([np.cos(a)*r,np.sin(a)*r,np.full(n,z)],1);V=np.vstack([[[0,0,19]],t(5.5,17.3),t(9.5,13.5)]);F1=[];F2=[]
+    for i in range(n):j=(i+1)%n;(F1 if i//2%2 else F2).extend([(0,1+i,1+j),(1+i,1+n+i,1+n+j,1+j)])
+    tilt=lambda g:mv(g,0,0,0,1,.22,'x');return[(tilt((V,F1)),c1),(tilt((V,F2)),c2),(rod((0,0,-1),(0,-4,18),.5),'white'),(box(9,-6,.2,7,13,.7),c1),(box(9,-6,.3,2.4,13,.75),c2)]
+M['umb0']=umb('red','white');M['umb1']=umb('blue','yellow');M['umb2']=umb('tealp','white')
+M['hut0']=[(box(0,0,-1,13,13,13),'blue'),(mv(gable(0,0,12,13,13,8,1.5),0,0,0,1,1.57),'white'),(box(0,-6.7,0,5,.6,9),'white')];M['hut1']=[(g,{'blue':'pinkp'}.get(m,m)) for g,m in M['hut0']];M['hut2']=[(g,{'blue':'yellow'}.get(m,m)) for g,m in M['hut0']]
+M['lighthouse']=[(lathe([(8.5-z*.09,z),(8.5-(z+9)*.09,z+9)],20,0,0,0),'white' if i%2 else 'red') for i,z in enumerate((0,9,18,27,36))]+[(cyl(0,0,45,6,1.4),'dark'),(cyl(0,0,46,3.4,6),'glasslit'),(lathe([(4.6,52),(.1,58)],16),'red'),(rock(12,3,.35),'rock')]
+M['castleS']=[(cat(*[cyl(x,y,-1,3.2,7,2.5) for x in(-6,6) for y in(-5,5)],*[lathe([(3,6),(.1,11)],12,x,y) for x in(-6,6) for y in(-5,5)],box(0,0,-1,12,10,6)),'sand')]
+def coral(seed,mat):
+    q=np.random.RandomState(seed);o=[]
+    def br(p,d,L,r,n):
+        e=p+d*L;o.append(rod(p,e,r,r*.75,6));o.append(sph(*e,r*.8,n=6))
+        if n:
+            for _ in range(3):w=d+q.normal(size=3)*.55;w[2]=abs(w[2])+.25;br(e,w/np.linalg.norm(w),L*.75,r*.72,n-1)
+    br(np.array([0,0,-5.]),np.array([0,0,1.]),5.5,1.5,3);return[(cat(*o),mat)]
+M['coral0']=coral(1,'coralp');M['coral1']=coral(2,'coralo');M['coral2']=coral(5,'coralr')
+M['starfish']=[(cat(*[rod((0,0,.8),(math.cos(a)*5,math.sin(a)*5,.4),1.5,.5) for a in np.arange(5)*1.2566+.3]),'coralo')]
+M['shell']=[(cat(*[rod((0,0,.5),(math.cos(a)*4.6,math.sin(a)*4.6,2),.4,1.1) for a in np.linspace(.2,2.94,8)]),'shellp')]
+M['chest']=[(box(0,0,-1,16,10,8),'wood'),(mv((lambda g:(g[0],g[1]))(mv(cyl(0,0,-8,5,16,n=20),0,0,0,1,1.57,'y')),0,5,11.5,[1,1,.7],-.9,'x'),'wood'),(cat(*[box(x,0,-.8,1.6,10.6,8.2) for x in(-6,6)]),'gold'),(sph(0,0,6,6.2,1.15,.7,.42),'gold'),(blobleaf([(0,0,6.6,4),(3,-1,6.4,3),(-3,0,6.4,3)],160,1,3),'gold'),(box(0,-5.3,2,3,.7,4),'gold')]
+M['barrel']=[(lathe([(3,-1),(4,3),(4,6),(3.1,10)],14),'wood'),(cat(cyl(0,0,2,4.1,.9),cyl(0,0,6.5,4.05,.9)),'dark')]
+def skull():
+    g=sdf([((0,0,22),(0,3,24),17,16),((-7,-7,9),(7,-7,9),6.5,6.5),((-10,-6,16),(10,-6,16),6,6)],1.3,3);h=[]
+    return[(g,'rock'),(cat(sph(-7,-14.4,20,5.6,1,.8,1.05),sph(7,-14.4,20,5.6,1,.8,1.05),mv(pyramid(0,0,0,5,5),0,-15,10.5,[1,.9,1])),'black'),(cat(*[box(x,-14,2.6,2.5,2.2,6) for x in(-5.4,-1.8,1.8,5.4)]),'bone'),(cat(*[box(x,-13.8,2.4,.7,2,6.2) for x in(-3.6,0,3.6)]),'black')]
+M['skull']=skull()
+M['xmark']=[(cat(mv(box(0,0,0,20,4.4,1.2),0,0,0,1,.7),mv(box(0,0,0,20,4.4,1.2),0,0,0,1,-.7)),'red')]
+M['wreck']=[(mv(g,0,0,-3,[1,1,1],.22,'x'),m) for g,m in ship(34,'sailw',(),'red')]+[(rod((0,0,2),(6,2,26),.9,.5),'wood')]
+# --- dinosaurs
+M['brachio']=[(sdf([((-13,0,21),(11,0,25),10,10.5),((14,0,29),(27,0,48),7,3.8),((27,0,48),(33,0,63),3.8,2.7),((33,0,64),(39.5,0,62.5),3.3,2.2),((-18,0,20),(-36,0,12),7,3.6),((-36,0,12),(-56,0,7),3.6,1)]+[((x,y,20),(x,y,0),4.6,3.5) for x in(-13,10) for y in(-6,6)],1,1.6),'dinoblue'),(cat(sph(35.5,-2.6,65,.8,n=8)),'black')]
+M['trex']=[(sdf([((-3,0,22),(5,0,26),7.5,6.5),((-9,0,21),(-24,0,20),5.5,3),((-24,0,20),(-42,0,23),3,.6),((7,0,29),(13,0,36),4.8,4.2),((14,0,38),(24,0,36.5),4.6,3),((14,0,34),(22,0,32),3,1.6)]+sum([[((-3,y,20),(2,y,11),4.6,2.8),((2,y,11),(-3,y,4),2.5,1.7),((-3,y,3),(4,y,1),1.8,1.4),((10,y*.7,25),(14,y*.7,21),1.2,.7)] for y in(-6,6)],[]),.75,1),'dinored'),(cat(*[pyramid(x,-2.4,34,1.1,-2.2) for x in(17,19,21,23)],*[pyramid(x,2.4,34,1.1,-2.2) for x in(17,19,21,23)]),'bone'),(cat(sph(16.5,-3.9,40,.95,n=8)),'black')]
+M['stego']=[(sdf([((-8,0,13),(6,0,12),8.5,7),((10,0,10),(19,0,6.5),4.2,2.2),((-14,0,13),(-32,0,9),5,.9)]+[((x,y,10),(x,y,0),2.9,2.2) for x in(-10,6) for y in(-4,4)],.8,1.2),'dinogreen'),(cat(*[mv((np.array([[-3.4,0,0],[3.4,0,0],[4.4,0,5],[0,.6,11],[-4.4,0,5],[0,-.6,4]]),[(0,1,5),(1,2,5),(2,3,5),(3,4,5),(4,0,5),(1,0,3,2),(0,4,3)]),x,(-1.3 if i%2 else 1.3),z,s) for i,(x,z,s) in enumerate(((-20,12,.5),(-14,17,.8),(-8,20,1.1),(-1,19.5,1.1),(5,17,.85),(10,13,.55)))]),'orange')]
+M['nest']=[(lathe([(9,-1),(9.5,2.5),(7,3),(5,1)],18),'hay'),(cat(*[sph(x,y,4,2.8,1,1,1.35) for x,y in((-3,1),(3,1),(0,-2.6))]),'bone')]
+# --- egypt
+M['pyr']=[(pyramid(0,0,-2,92,64,22),'pyrstone'),(pyramid(0,0,50,19.5,12.5),'gold')];M['pyr2']=[(pyramid(0,0,-2,56,40,15),'pyrstone')]
+M['sphinx']=[(sdf([((-20,0,7),(6,0,9),7.5,8),((-22,-6,4),(-12,-7,5),5,5),((-22,6,4),(-12,7,5),5,5),((8,0,14),(11,0,22),6.5,5),((11,0,26),(12,0,28),6.2,5.6)]+[((8,y,2.6),(30,y,2.2),3,2.4) for y in(-5.5,5.5)],.9,1),'sandrock'),(cat(mv(pyramid(0,0,0,20,21),9,0,14,[.62,1,.85])),'pyrstone'),(cat(sph(17,-2.3,28.5,.9,n=8),sph(17,2.3,28.5,.9,n=8)),'black'),(box(-2,0,-2,62,22,3),'pyrstone')]
+M['obelisk']=[(lathe([(5.4,0),(3.4,40),(.1,47)],4),'pyrstone'),(box(0,0,-2,13,13,4),'sandrock')]
+M['temple']=[(box(0,0,-2,50,24,5),'pyrstone'),(cat(*[lathe([(2.8,3),(2.3,17),(3.4,20)],12,x,y) for x in(-19,-9.5,0,9.5,19) for y in(-8,8)]),'sandrock'),(box(0,0,20,48,22,4),'pyrstone'),(box(0,1,3,36,8,17),'black')]
+M['camel']=[(sdf([((-6,0,16),(5,0,16),4.4,4.2),((-1,0,20),(0,0,22.5),3.6,2),((8,0,17),(13,0,17),2.6,2.1),((13,0,17),(15,0,25),2,1.5),((15,0,26),(19.5,0,24.8),1.9,1.2),((-9.6,0,17),(-11.6,0,10),.7,.4)]+[((x,y,14),(x,y,0),1.5,.95) for x in(-6.5,5) for y in(-2.2,2.2)],.6,.7),'camel'),(sph(0,0,18.6,4.9,.95,1.02,.62),'red')]
+# --- space
+M['rocket']=[(lathe([(6,6),(9,16),(9.8,30),(8.6,44),(6.4,54)],26),'white'),(lathe([(6.4,54),(4.2,61),(1.6,67),(.1,70)],26),'red'),(lathe([(9.75,24),(9.95,27.5)],26),'red'),(lathe([(4,1),(6,6)],20),'dark'),(mv(cyl(0,0,0,4,1.4,n=20),0,-9.7,38,1,1.57,'x'),'metal'),(mv(cyl(0,0,0,3,1.8,n=20),0,-9.6,38,1,1.57,'x'),'glass')]+[(mv((np.array([[8,-.8,24],[8,.8,24],[19,-.6,3],[19,.6,3],[17,0,-1],[8,-.8,10],[8,.8,10]]),[(0,2,4,5),(1,6,4,3),(0,1,3,2),(2,3,4),(5,4,6),(0,5,6,1)]),0,0,0,1,a),'red') for a in(-.35,1.75,3.5,-1.57)]+[(cyl(0,0,-2,26,3,24,n=36),'metal'),(cyl(0,0,1,17,.6,n=36),'dark')]
+def dome(r,glass='glassb'):
+    o=[(mv(lathe([(max(.01,math.sin(t))*r,math.cos(t)*r) for t in np.linspace(1.57,.0,12)],28),0,0,1),glass),(cyl(0,0,-2,r+2.2,4.5,n=28),'metal'),(box(0,-r-2,-1,8,7,8),'white'),(box(0,-r-5.7,0,4.5,.6,6),'dark')]
+    for a in np.arange(6)*math.pi/6:o.append((cat(*[rod((math.cos(a)*math.sin(t)*r,math.sin(a)*math.sin(t)*r,1+math.cos(t)*r),(math.cos(a)*math.sin(t+.2)*r,math.sin(a)*math.sin(t+.2)*r,1+math.cos(t+.2)*r),.45,n=5) for t in np.arange(-1.57,1.5,.2)]),'white'))
+    return o
+M['dome']=dome(19);M['dome2']=dome(13)
+M['dish']=[(rod((0,0,-1),(0,0,13),1.8,1.2),'metal'),(mv(lathe([(.4,0),(6,1.2),(10.5,4.4),(10.8,4.8),(6,1.9),(.3,.7)],24),0,0,14,1,.8,'x'),'white'),(mv(rod((0,0,1),(0,0,9),.4),0,0,14,1,.8,'x'),'dark')]
+M['ufo']=[(lathe([(3,18),(14,21.5),(18,24),(14,26.4),(7,28)],30),'metal'),(lathe([(7,28),(5.6,32),(3,34.4),(.1,35)],24),'glassg'),(cat(*[sph(math.cos(a)*15.2,math.sin(a)*15.2,24.4,1.3,n=8) for a in np.arange(12)*.5236]),'glasslit')]
+M['rover']=[(box(0,0,4,20,11,4),'white'),(box(-3,0,8,9,9,5),'gold'),(rod((7,0,8),(7,0,17),.5),'metal'),(box(7,-.6,16,4,3,2.4),'dark')]+[(mv(cyl(0,0,-1.4,3.2,2.8,n=16),x,y,2.7,1,1.57,'x'),'tyre') for x in(-8,0,8) for y in(-6.5,6.5)]
+M['flag']=[(rod((0,0,-1),(0,0,22),.6),'metal'),(box(6,0,14,12,.5,7.5),'orange')]
+M['astro']=[(sdf([((0,0,6),(0,0,10),2.8,2.9),((-1.4,0,5),(-1.6,0,0),1.5,1.4),((1.4,0,5),(1.6,0,0),1.5,1.4),((-2.6,0,11),(-5,-1.4,7),1.3,1.1),((2.6,0,11),(6,-1,14),1.3,1.1),((0,0,15),(0,0,15.4),3.4,3.4)],.45,.4),'white'),(sph(0,-1.6,15.4,2.5,1,.9,.85),'gold'),(box(0,3,6,5,2.6,7),'metal')]
+# --- snow
+M['igloo']=[(mv(lathe([(max(.01,math.sin(t))*13,math.cos(t)*12) for t in np.linspace(1.57,0,9)],22),0,0,0),'iceb'),(mv(cyl(0,0,0,5.5,10,n=16),0,-9,1,1,1.57,'x'),'iceb'),(mv(cyl(0,0,0,3.9,10.3,n=16),0,-9,1,1,1.57,'x'),'black')]
+M['snowman']=[(cat(sph(0,0,5,6),sph(0,0,13,4.4),sph(0,0,19.3,3.3)),'snow'),(cat(cyl(0,0,21.5,4.2,.8),cyl(0,0,22,2.7,4.6)),'black'),(rod((0,-3,19.3),(0,-6.6,18.8),.8,.1),'orange'),(cat(sph(-1.2,-2.9,20.4,.55,n=6),sph(1.2,-2.9,20.4,.55,n=6),sph(0,-4.3,14.5,.6,n=6),sph(0,-4.4,12,.6,n=6)),'black'),(lathe([(3.6,15.9),(4,16.8),(3.4,17.6)],16),'red'),(cat(rod((-3.5,0,14),(-10,0,18),.5,.3),rod((3.5,0,14),(10,0,18),.5,.3)),'bark')]
+# --- castle
+def tower(x,y,r,h,rh,roof='roofblue'):
+    o=[(cyl(x,y,-3,r,h+1.5,n=22),'stone'),(cyl(x,y,h-5,r+1.6,5,n=22),'stone'),(cat(*[box(x+math.cos(a)*(r+.8),y+math.sin(a)*(r+.8),h,2,2,2.6) for a in np.arange(9)*.698]),'stone')]
+    if rh:o+=[(lathe([(r+.6,h+.4),(r*.5,h+rh*.55),(.1,h+rh)],22,x,y),roof),(rod((x,y,h+rh-1),(x,y,h+rh+7),.35),'dark'),((np.array([[x,y,h+rh+7],[x,y,h+rh+3],[x+7,y,h+rh+5]]),[(0,1,2)]),'red')]
+    return o+[(cat(*[box(x+math.sin(a)*r,y-math.cos(a)*r,z,1.5,1.5,4.5) for a in(-.5,.5) for z in(h*.4,h*.7)]),'black')]
+wall=lambda x,y,w,d,h:[(box(x,y,-3,w,d,h+3),'stone'),(cat(*[box(x+i,y-d/2+.8,h,2.6,1.6,2.8) for i in np.arange(-w/2+2,w/2,5)]) if w>d else cat(*[box(x,y+i,h,1.6,2.6,2.8) for i in np.arange(-d/2+2,d/2,5)]),'stone')]
+M['castle']=sum([tower(x,y,r,h,q) for x,y,r,h,q in((-38,-20,8.5,28,17),(38,-20,8.5,28,17),(-38,20,8.5,32,17),(38,20,8.5,32,17),(-11,-22,6,25,0),(11,-22,6,25,0),(0,8,12,50,24),(-19,12,7,38,17),(19,12,7,40,17))],[])+wall(-24,-21,28,5,19)+wall(24,-21,28,5,19)+wall(0,-21,22,6,22)+wall(-38,0,5,40,20)+wall(38,0,5,40,20)+wall(0,21,76,5,21)+[(box(0,10,-3,42,20,30),'stone'),(gable(0,10,27,42,20,13),'roofblue'),(box(0,-24.4,-1,9,1.6,13),'wood'),(mv(cyl(0,0,0,4.5,1.6,n=20),0,-23.6,12,1,1.57,'x'),'wood'),(cat(*[box(x,-.4,z,2.6,1,5) for x in(-12,0,12) for z in(8,17)]),'glasslit')]
+def dragon():
+    b=sdf([((-6,0,11),(3,0,16),8,6),((5,0,19),(10,0,30),5,3.5),((10,0,30),(14,0,37),3.4,3),((14,0,38),(24,0,36),3.7,2),((-12,0,9),(-26,-4,4),5,3),((-26,-4,4),(-36,-14,2.5),3,1)]+sum([[((-7,y,9),(-3,y,3),5,2.6),((-3,y,2),(4,y,1.6),2.2,1.8),((4,y*.8,13),(8,y*.8,6),2.8,1.8),((8,y*.8,5),(11,y*.8,1.6),1.8,1.6)] for y in(-5.5,5.5)],[]),.8,1.1);o=[(b,'dragon')]
+    for s in(-1,1):
+        J=np.array([[0,s*4,20],[-6,s*18,41],[-14,s*36,34],[-20,s*31,19],[-19,s*20,14],[-13,s*8,14]],float);o+=[((J,[(0,1,5),(1,4,5),(1,3,4),(1,2,3)]),'wing'),(cat(*[rod(J[a],J[c],1,.4,6) for a,c in((0,1),(1,2),(1,3),(1,4),(1,5))]),'dragon')]
+    o+=[(cat(*[pyramid(x,0,z,2.4,4.5) for x,z in((-20,8),(-14,14),(-8,18),(-2,20.5),(3,22.5),(6,28),(9,34))],rod((13,-2,40),(8,-3.5,45),1,.1),rod((13,2,40),(8,3.5,45),1,.1)),'bone'),(cat(sph(17,-2.9,39.5,.9,n=8)),'yellow')];return o
+M['dragon']=dragon()
+M['tent']=[(lathe([(8,-1),(8,7),(9.4,7.4),(.1,17)],12),'red'),(cat(*[mv((np.array([[7.9,-1.6,-1],[7.9,1.6,-1],[8.2,1.6,7],[8.2,-1.6,7],[9.6,1.8,7.6],[9.6,-1.8,7.6],[.3,0,17.4]]),[(0,1,2,3),(5,4,6)]),0,0,0,1.02,a) for a in np.arange(6)*1.047]),'white'),(rod((0,0,16),(0,0,23),.4),'dark'),((np.array([[0,0,23],[0,0,19],[6,0,21]]),[(0,1,2)]),'yellow')]
+# --- safari
+M['elephant']=[(sdf([((-9,0,19),(8,0,20),11,10),((16,0,24),(19,0,24),7.6,6.4),((23,0,20),(27,0,11),3.4,2.3),((27,0,11),(28,0,3),2.2,1.6),((-19,0,20),(-22,0,10),1,.6)]+[((x,y,14),(x,y,0),4.4,3.9) for x in(-12,8) for y in(-5.5,5.5)],.85,1),'elephant'),(cat(sph(13,-8.6,24,7,.9,.22,1.1),sph(13,8.6,24,7,.9,.22,1.1)),'elephant'),(cat(rod((22,-3.6,18),(29,-4.2,14),1,.3),rod((22,3.6,18),(29,4.2,14),1,.3)),'bone'),(sph(21.6,-5.6,26.5,.8,n=8),'black')]
+M['giraffe']=[(sdf([((-7,0,31),(6,0,34),6.6,6.4),((9,0,37),(20,0,63),4.2,2.4),((20,0,64),(27.5,0,61),2.8,1.6),((-12.6,0,33),(-14.5,0,22),.8,.5),((20,-1.1,66),(20,-1.4,69),.6,.6),((20,1.1,66),(20,1.4,69),.6,.6)]+[((x,y,29),(x,y,0),2,1.25) for x in(-8,7) for y in(-3,3)],.75,.9),'giraffe'),(sph(22.6,-2.4,64.6,.7,n=8),'black')]
+M['zebra']=[(sdf([((-6,0,13),(5,0,13.5),4.5,4.2),((7,0,16),(11,0,22),3,2.1),((11,0,22.5),(16.5,0,20),2.1,1.3),((-10,0,14),(-11.6,0,7),.7,.5)]+[((x,y,11),(x,y,0),1.5,1) for x in(-6.5,5) for y in(-2.2,2.2)],.6,.7),'zebra')]
+M['lion']=[(sdf([((-6,0,9),(5,0,9.6),4,4),((9,0,13),(11.5,0,12.4),3,2.2),((-10,0,10),(-16,0,13),.7,.6)]+[((x,y,8),(x,y,0),1.6,1.3) for x in(-7,5) for y in(-2.2,2.2)],.6,.7),'lion'),(blobleaf([(7.4,0,12.8,5)],420,1.7,3),'mane'),(core([(7,0,12.6,4.6)],.95),'mane')]
+M['jeep']=[(box(0,0,4,27,13,6),'khaki'),(box(-3,0,10,15,12.4,6),'glass'),(box(-3,0,16,17,13.4,1.2),'khaki'),(cat(box(13.6,-4,7,.8,2.2,2),box(13.6,4,7,.8,2.2,2)),'glasslit')]+[(mv(cyl(0,0,-1.6,3.9,3.2,n=18),x,y,3.4,1,1.57,'x'),'tyre') for x in(-8.5,8.5) for y in(-6.6,6.6)]+[(mv(cyl(0,0,0,1.8,3.6,n=12),x,-5.2,3.4,1,1.57,'x'),'metal') for x in(-8.5,8.5)]
+M['rhut']=[(cyl(0,0,-1,8,10,n=18),'mud'),(lathe([(11.4,7.6),(6,14),(.1,20)],20),'thatch'),(box(0,-7.9,-1,4.4,1.4,8),'black')]
+# --- robot city
+def sky(w,d,h,m='towerA',top=0):
+    o=[(box(0,0,-1,w,d,h+1),m),(box(0,0,h,w+1.2,d+1.2,1.6),'metal')]
+    if top==1:o+=[(cyl(0,0,h,w*.3,6),'metal'),(rod((0,0,h+6),(0,0,h+20),.6,.2),'metal'),(sph(0,0,h+20,1.2,n=8),'redlit')]
+    if top==2:o+=[(box(0,0,h,w*.66,d*.66,h*.22),m),(box(0,0,h*1.22,w*.7,d*.7,1.2),'metal')]
+    return o
+M['sky0']=sky(17,15,58,'towerA',1);M['sky1']=sky(20,16,44,'towerB',2);M['sky2']=sky(15,15,34,'towerC');M['sky3']=sky(23,16,25,'towerB');M['sky4']=[(lathe([(8.5,-1),(8.5,40),(6.5,46),(2,50),(.1,51)],24),'towerA'),(rod((0,0,50),(0,0,62),.5,.2),'metal')]
+M['robot']=[(box(0,0,14,17,11,17),'red'),(box(0,-.2,34,14,11,11),'metal'),(cyl(0,0,30,3,5),'dark'),(cat(box(-3.3,-5.8,38,3.6,.8,3.6),box(3.3,-5.8,38,3.6,.8,3.6)),'glasslit'),(box(0,-5.8,35.4,7.4,.8,1.4),'dark'),(rod((0,0,45),(0,0,50),.5),'metal'),(sph(0,0,51,1.6,n=10),'redlit'),(box(0,-5.8,19,9,.9,7),'dark'),(cat(sph(-2.4,-6.4,23,1,n=8),sph(2.4,-6.4,23,1,n=8)),'yellow')]+[(cat(rod((s*8,0,28),(s*14,-1,20),2.4),rod((s*14,-1,20),(s*14,-7,14),2.2),sph(s*14,-7.6,13,3)),'metal') for s in(-1,1)]+[(cat(rod((s*4.6,0,15),(s*4.6,0,3),2.8),box(s*4.6,-1.6,-1,7,10,4.4)),'metal') for s in(-1,1)]
+def cog(r=13,t=5):
+    P=[]
+    for i in range(48):q=r*(1 if i%4<2 else .78);a=i*math.pi/24;P.append((q*math.cos(a),q*math.sin(a)))
+    n=48;V=np.array([(x,y,z) for z in(0,t) for x,y in P]);return V,[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)]+[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]
+M['cog']=[(mv(cog(),0,2.5,15,1,1.57,'x'),'gold'),(mv(cyl(0,0,0,5,5.6,n=20),0,2.8,15,1,1.57,'x'),'dark'),(box(0,0,-1,17,10,5),'metal')]
+M['hover']=[(sdf([((-8,0,8),(8,0,8),4.6,4),((-6,-3,7.6),(9,-3,7.4),3.6,3),((-6,3,7.6),(9,3,7.4),3.6,3)],.7,1.2),'pinkp'),(sph(-1,0,12,5.6,1.1,.9,.75),'glass'),(cat(cyl(-7,0,2,4,1.6),cyl(7,0,2,4,1.6)),'bluelit')]
+M['lamp']=[(rod((0,0,-1),(0,0,18),.7,.5),'dark'),(sph(0,0,19.5,2.2,n=10),'glasslit')]
+M['balloon']=[(mv(lathe([(2.5,-13),(8,-6),(12,3),(11,9.5),(6.5,14),(.1,15.5)],24),0,0,52),'stripe'),(box(0,0,28,6,6,5),'hay'),(cat(*[rod((x,y,33),(x*.8,y*.8,40),.25,n=4) for x in(-2.7,2.7) for y in(-2.7,2.7)]),'dark')]
+
+M['cabin2']=house(17,13,9,'wood','thatch')
+
+
+==================== make_sky.py ====================
+# Renders the Paint Trail island map with Blender. Usage: python make_islands.py wide|tall SCALE SAMPLES OUT [mask]
+# Needs models.py beside it (both are in map-maker.txt). Also writes <layout>_data.json: road, stops, signs, outlines for the page.
+import sys,json,math,numpy as np,bpy,bmesh,time
+from scipy.ndimage import zoom,distance_transform_edt as edt,gaussian_filter as blur,map_coordinates
+from skimage.measure import find_contours
+from skimage.draw import polygon as fillpoly
+from models import M,R
+import models as mo
+T0=time.time()
+lay,SC,SPP,OUT=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]),sys.argv[4]
+WIDE=lay=='wide';W,H=(3000,1700) if WIDE else (3460,1010)
+SIN,COS=(.6,.8) if WIDE else (.79,.613)                     # how far the camera leans over
+BK,HK=SIN/.6,COS/.6726   # how much deeper and taller things look than when they were first sized
+TOP=34.;DROP=14                  # how tall the cliffs are, and how far that is on screen
+rs=np.random.RandomState(11 if WIDE else 5)
+FARM,BAY,DINO,EGYPT,SPACE,SNOW,PIRATE,CASTLE,SAFARI,ROBOT=range(10)
+NAMES=['Sunny Farm','Coral Bay','Dino Jungle','Ancient Egypt','Outer Space','Snowy Peaks','Pirate Isles','Dragon Castle','Wild Safari','Robot City']
+Q=2;ny,nx=H//Q+1,W//Q+1
+ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+def fbm(sz,oct=4,seed=0,n=None):
+    q=np.random.RandomState(seed);sh=n or (ny,nx);o=np.zeros(sh,np.float32);amp=1;tot=0
+    for i in range(oct):
+        c=sz/2**i/Q*(sh[0]/ny);gy,gx=int(sh[0]/c)+3,int(sh[1]/c)+3;a=q.rand(gy,gx);y_=np.arange(sh[0])/c+q.rand();x_=np.arange(sh[1])/c+q.rand()
+        o+=(amp*map_coordinates(a,np.meshgrid(y_,x_,indexing='ij'),order=3,mode='wrap')).astype(np.float32);tot+=amp;amp*=.5
+    return o/tot*2-1
+# ---- where the islands are: centre, half width, half height, mirrored?
+if WIDE:ISL=[(x+300,y+130,round(a*1.08),round(b*1.08),m) for x,y,a,b,m in [(300,262,226,108,0),(870,196,204,99,0),(1440,345,214,103,0),(2085,232,212,102,0),(1985,725,200,98,0),(1365,845,218,105,0),(735,705,194,96,0),(330,1118,246,118,0),(1045,1195,212,102,0),(1795,1170,228,108,0)]]   # computer: a wandering trail, gaps all different
+else:ISL=[(240+k*331+(0,6,-6,4,-4,0,6,-4,4,0)[k],(272 if k%2==0 else 610)+(0,8,-12,-8,10,6,-8,-10,8,4)[k],186,134,0) for k in range(10)]   # phone: one long line, stepping up and down
+UNDER=[rs.randint(160,196) if WIDE else rs.randint(235,262) for _ in range(10)]   # how deep the rock hangs below each island
+RD_=[(-.80,-.26),(-.80,.18),(-.50,.56),(-.13,.40),(.20,.60),(.56,.50),(.80,.14),(.80,-.26)] if WIDE else [(-.78,-.42),(-.82,.08),(-.56,.52),(-.16,.38),(.20,.60),(.56,.48),(.78,.06),(.70,-.30)]
+def wander(k):
+    # a road that comes in facing the island before and leaves facing the island after, winding round the island's front
+    cx,cy,a,b,_=ISL[k];ang=lambda j:math.atan2((ISL[j][1]-cy)/b,(ISL[j][0]-cx)/a)
+    tE=ang(k-1) if k else ang(k+1)+math.pi;tX=ang(k+1) if k<9 else ang(k-1)+math.pi;best=None
+    for sg in(1,-1):
+        d=((tX-tE)*sg)%(2*math.pi);D=d*sg;mid=tE+D/2;score=(d<2.6)*9-math.sin(mid)*(d<4.4)
+        if best is None or score<best[0]:best=(score,D)
+    D=best[1];out=[]
+    for t in np.linspace(0,1,24):
+        th=tE+D*t;rr=.84-(.84-.4)*math.sin(math.pi*t)**.6+.18*math.sin(5*math.pi*t)*math.sin(math.pi*t);out.append((rr*math.cos(th),rr*math.sin(th)))
+    return out
+ROADS=[wander(k) for k in range(10)] if WIDE else [[(-.58,.66),(-.77,.24),(-.46,-.08),(-.13,.14),(-.03,.54),(.22,.62),(.31,.18),(.54,-.08),(.78,.22),(.58,.66)] if k%2==0 else [(-.62,-.56),(-.75,-.08),(-.57,.42),(-.20,.60),(0,.24),(.20,.60),(.57,.42),(.75,-.08),(.62,-.56)] for k in range(10)]
+Yg,Xg=np.mgrid[0:ny,0:nx].astype(np.float32)*Q
+way=[[(cx+(-x if m else x)*a,cy+y*b+(6*math.sin(k*2.1+i*1.7))) for i,(x,y) in enumerate(ROADS[k])] for k,(cx,cy,a,b,m) in enumerate(ISL)]
+pts=[];
+for k in range(10):
+    pts+=[(x,y,k,1) for x,y in way[k]]
+    if False:
+        s=1 if k==2 else -1;x0,y0=way[k][-1];x1,y1=way[k+1][0];ex=(1962 if s>0 else 38);pts+=[(ex-s*6,y0+62,k,0),(ex,(y0+y1)/2+8,k,0),(ex-s*4,y1-52,k+1,0)]
+S=[]
+for i,b in enumerate(pts):
+    if i==len(pts)-1:S.append(b);break
+    a=pts[max(0,i-1)];c=pts[i+1];d=pts[min(len(pts)-1,i+2)]
+    for n in range(16):
+        t=n/16;f=lambda q:.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t*t+(3*b[q]-a[q]-3*c[q]+d[q])*t**3);S.append((f(0),f(1),b[2] if t<.5 else c[2],1 if b[3] and c[3] and b[2]==c[2] else 0))
+S=np.array(S);on=S[:,3]==1;Ls=np.r_[0,np.cumsum(np.hypot(*np.diff(S[:,:2],axis=0).T))]
+stops=[]
+for k in range(10):
+    j=np.where(on&(S[:,2]==k))[0];l0,l1=Ls[j[0]],Ls[j[-1]];stops.append([int(np.argmin(np.abs(Ls-(l0+(l1-l0)*(.02+.96*i/9))))) for i in range(10)])
+# ---- island shapes
+def dist_to(P):
+    m=np.ones((ny,nx),bool);
+    for a,b in P:
+        n=int(np.hypot(b[0]-a[0],b[1]-a[1])/1.0)+2;t=np.linspace(0,1,n);m[np.clip(((a[1]+(b[1]-a[1])*t)/Q).round().astype(int),0,ny-1),np.clip(((a[0]+(b[0]-a[0])*t)/Q).round().astype(int),0,nx-1)]=0
+    return (edt(m)*Q).astype(np.float32)
+segs=[(S[i],S[i+1],int(S[i][2])) for i in range(len(S)-1) if on[i] and on[i+1] and S[i][2]==S[i+1][2]]
+droad=blur(dist_to([(a,b) for a,b,_ in segs]),1)
+wob,wob2=fbm(120,2,3),fbm(34,2,8);outl=[];inside=np.zeros((ny,nx),bool);reg=np.zeros((ny,nx),np.uint8);dn=np.full((ny,nx),1e9,np.float32);dself=[]
+def chunky(P,step,seed):
+    """evenly spaced corners with a little chipping, so the coast looks hewn"""
+    q=np.random.RandomState(seed);L=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))];n=int(L[-1]/step);l=(np.arange(n)+q.rand(n)*.55)*L[-1]/n;return np.stack([np.interp(l,L,P[:,0]),np.interp(l,L,P[:,1])],1)
+for k,(cx,cy,a,b,m) in enumerate(ISL):
+    u=np.hypot((Xg-cx)/a,(Yg-cy)/b);u4=((np.abs(Xg-cx)/a)**2.6+(np.abs(Yg-cy)/b)**2.6)**(1/2.6);f=(1-(u*.4+u4*.6))*b*.95+wob*(12 if a<200 else 22)+wob2*(5 if a<200 else 8)
+    dk=dist_to([(p,q) for p,q,z in segs if z==k]);f=np.maximum(f,34-dk+wob2*3);f[:3]=f[-3:]=-9;f[:,:3]=f[:,-3:]=-9
+    c=max(find_contours(f,0),key=len);P=chunky(np.stack([c[:,1],c[:,0]],1)*Q,17,k);outl.append(P)
+    rr,cc=fillpoly(P[:,1]/Q,P[:,0]/Q,(ny,nx));mm=np.zeros((ny,nx),bool);mm[rr,cc]=1;inside|=mm;d_=(edt(~mm)-edt(mm)).astype(np.float32)*Q;dself.append(d_);reg[d_<dn]=k;dn=np.minimum(dn,d_)
+def taper(P,t,lean=.42 if WIDE else .6):
+    c=P.mean(0);c=np.array([c[0],c[1]+lean*(P[:,1].max()-c[1])]);return c+(P-c)*(1-t**1.45)**.8
+under=np.zeros((ny,nx),bool);full=[]
+for k,P in enumerate(outl):
+    mm=np.zeros((ny,nx),bool)
+    for t in np.linspace(0,.985,26):
+        q_=taper(P,t);rr,cc=fillpoly((q_[:,1]+t*UNDER[k]*COS)/Q,q_[:,0]/Q,(ny,nx));mm[rr,cc]=1
+    under|=mm;full.append((edt(~mm)-edt(mm)).astype(np.float32)*Q)
+land=-dn                              # how far in from the cliff edge (minus = out at sea)
+wt=np.stack([(reg==k).astype(np.float32) for k in range(10)])
+# the road carries on to the stepping stones
+droad=blur(dist_to([(S[i],S[i+1]) for i in range(len(S)-1)]),1)
+# ---- name signs hang on the front of each island
+signs=[]
+for k,(cx,cy,a,b,m) in enumerate(ISL):
+    w=len(NAMES[k])*13.5+46;P=outl[k];x=cx+(0 if WIDE else 0);f=P[np.abs(P[:,0]-x)<w/2][:,1].max();signs.append([round(x-w/2,1),round(min(f+DROP-4,H-46),1),round(w,1),42])
+# ---- finding room: boxes are what you see on screen, so tall things never hide the road
+occ=droad<17
+for k in range(10):
+    for n in stops[k]:x,y=S[n][:2];occ[max(0,int((y-24)/Q)):int((y+22)/Q),max(0,int((x-24)/Q)):int((x+24)/Q)]=1
+soft=occ.copy();occ[:3]=occ[-3:]=1;occ[:,:3]=occ[:,-3:]=1
+for x,y,w,h in signs:occ[int((y-3)/Q):int((y+h+3)/Q),int((x-10)/Q):int((x+w+10)/Q)]=1
+wet_occ=occ.copy()                    # at sea you also have to miss the cliffs and the stepping stones
+wet_occ|=blur(under.astype(np.float32),4)>.05
+hop=dist_to([(S[i],S[i+1]) for i in range(len(S)-1) if not(on[i] and on[i+1] and S[i][2]==S[i+1][2])]);wet_occ|=hop<26
+def find(k,a,dd,hh,zone='l',tries=900,near=None,m=9):
+    dd*=.84*BK**.75;hh*=HK
+    o=wet_occ if zone=='w' else occ;cx,cy,A,B,_=ISL[k];ex=95 if zone=='w' else 0;best=None;bs=1e9
+    for _ in range(tries):
+        x=cx+(rs.rand()*2-1)*(A+ex);y=cy+(rs.rand()*2-1)*(B+ex);l,r,t,b=x-a,x+a,y-dd-hh,y+dd
+        if l<8 or r>W-8 or t<6 or b>H-6:continue
+        i=(slice(int(t/Q),int(b/Q)+1),slice(int(l/Q),int(r/Q)+1));f=(slice(int((y-dd)/Q),int(b/Q)+1),i[1])
+        if o[i].any() or (reg[f]!=k).any():continue
+        if zone=='l' and land[f].min()<m:continue
+        if zone=='w' and occ[i].any():continue
+        if near is None:best=(x,y);break
+        s=math.hypot(x-cx-near[0]*A,(y-cy-near[1]*B)*1.3)
+        if s<bs:bs=s;best=(x,y)
+    if best:
+        x,y=best;j=(slice(int((y-dd-hh)/Q),int((y+dd)/Q)+1),slice(int((x-a)/Q),int((x+a)/Q)+1));occ[j]=1;wet_occ[j]=1;soft[int((y-dd)/Q):int((y+dd)/Q)+1,j[1]]=1
+    return best
+put=[];mount=[];lakes=[];craters=[];fields=[];miss=[]
+def big(k,name,a,dd,hh,s=1,zone='l',rot=0,near=None,min_s=.6):
+    q=s
+    while q>s*min_s:
+        p=find(k,a*q,dd*q,hh*q,zone,1500,near)
+        if p:put.append((name,*p,q,rot));return p,q
+        q*=.92
+    miss.append((k,name))
+def shape(lst,k,a,dd,hh,mn=.5,near=None):
+    q=1
+    while q>mn:
+        p=find(k,a*q,dd*q,hh*q,'l',1500,near)
+        if p:lst.append((*p,q));return p,q
+        q*=.92
+    miss.append((k,'shape'))
+r_=lambda:rs.rand()*.5-.25
+C=.86 if WIDE else .92
+# farm
+big(FARM,'barn',34,18,26,1.5*C,rot=-.15,near=(-.1,-.2));big(FARM,'windmill',18,9,34,1.45*C,rot=.2,near=(.5,-.35));big(FARM,'house',14,10,14,1.5*C,rot=-.2,near=(-.55,-.4));shape(fields,FARM,40,18,0,.45,(.3,0));shape(fields,FARM,40,18,0,.6,(.35,-.7));shape(fields,FARM,36,16,0,.6,(-.4,.1));big(FARM,'tractor',13,6,14,1.35*C,rot=.4,near=(-.4,.05));shape(lakes,FARM,30,13,0,near=(-.3,-.8))
+# bay
+shape(lakes,BAY,86,34,0,near=(.05,-.2));big(BAY,'lighthouse',12,9,38,1.55*C,near=(.6,-.45));big(BAY,'hut0',8,7,14,1.4,near=(-.62,-.5));big(BAY,'hut1',8,7,14,1.4,near=(-.5,-.5));big(BAY,'hut2',8,7,14,1.4,near=(-.38,-.6))
+
+# dinosaurs
+if WIDE:
+    shape(mount,DINO,66,36,50,near=(.05,-.45) if WIDE else (-.1,-.6));big(DINO,'brachio',50,8,42,1.35*C,near=(-.5,-.2),rot=.1,min_s=.45);big(DINO,'trex',34,8,28,1.5*C,near=(.55,-.2),rot=-.15);big(DINO,'stego',28,8,18,1.25*C,near=(0,.1),rot=.2);big(DINO,'nest',11,8,5,1.2,near=(.2,.1));shape(lakes,DINO,28,12,0,near=(.5,-.7))
+else:                                 # phone: the volcano goes back left, long neck and T. rex in the loop of the road
+    big(DINO,'brachio',50,8,42,.95,near=(-.5,-.5),rot=.1,min_s=.7);shape(mount,DINO,62,28,38,.5,near=(.05,-.6));big(DINO,'trex',34,8,28,1.0,near=(.55,-.5),rot=-.15,min_s=.7);big(DINO,'stego',28,8,18,.95,near=(.8,0),rot=.2);big(DINO,'nest',11,8,5,1,near=(.2,.85));shape(lakes,DINO,28,12,0,near=(-.3,.85))
+# egypt
+big(EGYPT,'pyr',48,40,34,1.12*C,rot=.25,near=(-.05,-.35));big(EGYPT,'sphinx',34,13,20,1.3*C,rot=-.3,near=(.5,-.1));big(EGYPT,'pyr2',30,24,20,1.05*C,rot=.3,near=(-.6,-.4));big(EGYPT,'temple',28,14,18,1.05*C,rot=.12,near=(.5,-.6));shape(lakes,EGYPT,28,12,0,near=(-.3,.1));big(EGYPT,'obelisk',8,7,30,1.2,rot=.4,near=(.25,0));big(EGYPT,'camel',19,5,18,1.2,rot=.2,near=(.1,.15))
+# space
+big(SPACE,'rocket',28,24,38,1.4*C,near=(0,-.3));big(SPACE,'dome',24,20,14,1.25*C,near=(-.5,-.4));big(SPACE,'ufo',20,14,22,1.35*C,near=(.55,-.5));big(SPACE,'dish',12,9,16,1.35,near=(.45,0));big(SPACE,'rover',13,7,10,1.4,rot=.3,near=(-.3,.1));big(SPACE,'dome2',18,16,10,1.1,near=(.6,-.1));big(SPACE,'astro',8,5,14,1.4,near=(.2,.15));big(SPACE,'flag',8,3,15,1.2);big(SPACE,'astro',8,5,14,1.3)
+for i in range(8):shape(craters,SPACE,28-2.4*i,22-1.9*i,0,.6)
+# snow
+big(SNOW,'cabin',18,13,17,1.4*C,rot=.25,near=(-.6,-.15));shape(mount,SNOW,100,34,68,near=(.1,-.45));big(SNOW,'igloo',15,14,9,1.35,rot=.2,near=(.55,-.1));big(SNOW,'snowman',11,5,17,1.5,near=(0,.1));shape(lakes,SNOW,34,13,0,near=(.3,.1))
+# pirates
+big(PIRATE,'skull',30,18,26,1.6*C,near=(0,-.35));big(PIRATE,'chest',12,7,10,1.6,rot=-.2,near=(.35,0));big(PIRATE,'wreck',22,10,16,1.4,rot=.2,near=(-.55,-.2));big(PIRATE,'xmark',11,8,0,1.3,near=(-.2,.1));big(PIRATE,'chest',12,7,10,1.2,rot=.3,near=(-.05,.1));big(PIRATE,'cabin2',11,9,13,1.3,rot=.2,near=(.55,-.5));big(PIRATE,'galleon',40,20,30,1.35,'w');
+# castle
+big(CASTLE,'castle',54,30,44,1.5*C if WIDE else 1.25,near=(.02,-.05) if WIDE else (-.18,-.4),min_s=.5);big(CASTLE,'dragon',32,20,30,1.35*C if WIDE else 1.15,rot=-.5,near=(.6,-.3) if WIDE else (.42,-.55),min_s=.45);big(CASTLE,'cottage',11,9,13,1.45,rot=.3,near=(-.6,-.5));big(CASTLE,'cottage',11,9,13,1.4,rot=-.3,near=(-.5,-.1));big(CASTLE,'tent',11,9,16,1.4,near=(.3,.1));big(CASTLE,'tent',11,9,16,1.3,near=(-.4,.1));big(CASTLE,'windmill',18,9,34,1.1,near=(-.6,-.7))
+# safari
+big(SAFARI,'elephant',27,8,22,1.6*C,near=(-.1,-.1));big(SAFARI,'giraffe',18,5,40,1.55*C,near=(.45,-.25));shape(lakes,SAFARI,46,17,0,near=(.1,-.6));big(SAFARI,'giraffe',18,5,40,1.2,rot=.2,near=(.62,-.4));big(SAFARI,'acacia0',18,8,26,1.5,near=(-.55,-.3),min_s=.45);big(SAFARI,'elephant',27,8,22,1.0,rot=3,near=(-.4,-.6));big(SAFARI,'zebra',14,4,15,1.35,near=(.2,.1));big(SAFARI,'zebra',14,4,15,1.25,rot=.3,near=(.3,-.1));big(SAFARI,'lion',15,5,12,1.4,near=(-.45,.1));big(SAFARI,'jeep',17,8,13,1.3,rot=-.2,near=(-.2,-.8));big(SAFARI,'rhut',12,10,13,1.2,near=(.6,.1))
+# robots
+big(ROBOT,'robot',18,8,34,1.75*C,near=(0,-.05))
+for n,x,y,s in(('sky0',-.25,-.4,1.35),('sky1',.25,-.45,1.35),('sky4',-.45,-.5,1.3),('sky2',.42,-.35,1.3),('dome',.62,-.2,1.05),('cog',-.45,.05,1.5),('hover',.35,.12,1.4),('sky3',-.62,-.3,1.25),('balloon',.7,-.8,1.3),('sky2',.1,-.7,1.2),('sky1',-.1,-.75,1.15),('hover',-.65,.1,1.2)):
+    d_={'sky0':(13,10,42),'sky1':(12,10,38),'sky4':(9,8,42),'sky2':(9,9,28),'dome':(24,20,14),'cog':(15,6,22),'hover':(15,8,9),'sky3':(14,10,20),'balloon':(13,4,48)}[n];big(ROBOT,n,*d_,s*C,rot=0 if n=='cog' else r_()*.5,near=(x,y))
+print('no room for',miss)
+# ---- height of the ground
+Y,X=Yg.astype(float),Xg.astype(float);wild=ss(17,45,droad)*ss(6,40,land)
+n1,n2,n3=fbm(90,4,21),fbm(38,4,22),fbm(12,3,23)
+hgt=np.full((ny,nx),TOP)+wild*np.tensordot(np.array([7,3,9,4,5,9,4,9,6,0.]),wt,1)*(np.maximum(0,n1+.25)*1.3+n2*.35)+wild*n3*np.tensordot(np.array([.8,.5,1.6,.4,1.2,1.4,.5,1,1,.1]),wt,1)
+t=((X*.9+Y*.55+n1*34)/34)%1;hgt+=wt[EGYPT]*wild*(np.where(t<.7,t/.7,(1-t)/.3)**1.3)*6
+snowpk=np.zeros((ny,nx));lava=np.zeros((ny,nx));ridged=lambda seed:1-np.abs(fbm(46,5,seed))*1.9
+for i,(x,y,s) in enumerate(mount):
+    if reg[int(y/Q),int(x/Q)]==DINO:
+        r=np.hypot(X-x,(Y-y)/SIN);r=r*(1+.12*fbm(40,3,77));q=np.clip(1-r/(62*s),0,1);z=96*s*q**1.3;rim=62*s;z=np.where(z>rim,rim-(z-rim)*.9,z);z+=q*(1-q)*24*ridged(31)*s;hgt=np.where(z>.5,np.maximum(hgt,TOP-1+z),hgt)
+        ang=np.arctan2((Y-y),X-x);lava=np.maximum(lava,ss(17*s,12*s,r));st=np.abs(ang-1.75+.28*np.sin(r/9))*r;lava=np.maximum(lava,ss(4.2,1.8,st)*(r<52*s)*(r>9*s)*.95);st=np.abs(ang-1.0+.22*np.sin(r/7+1))*r;lava=np.maximum(lava,ss(3.2,1.2,st)*(r<40*s)*(r>9*s)*.9);VOL=(x,y,s)
+    else:
+        A=104*s;D=30*s*BK**.7;z=np.zeros((ny,nx));ridge=ridged(40+i)
+        for px,py,h in((-.58,.1,80),(.06,-.2,128),(.64,.12,96),(-.22,.45,56),(.36,.5,50)):
+            r=np.hypot(X-(x+px*A*.8),((Y-(y+py*D))/SIN));q=np.clip(1-r*(1+.22*n2)/(h*s*.74),0,1);z=np.maximum(z,h*s*(q**1.12)*(.66+.5*ridge*(1-q*.35)))
+        z*=ss(1.2,.75,np.hypot((X-x)/A,(Y-y)/(D*1.5)));hgt=np.where(z>.5,np.maximum(hgt,TOP-1+z),hgt);snowpk=np.maximum(snowpk,z)
+for i,(x,y,s) in enumerate(craters):
+    r0=(24-2.2*i)*s;r=np.hypot(X-x,(Y-y)/SIN)/r0;hgt+=np.where(r<1,-(1-r**2)*r0*.34+r0*.12*r**4,r0*.12*np.exp(-(r-1)*4.5))*(r<2.4)
+water=np.zeros((ny,nx));lk=[];LS={FARM:(30,11),BAY:(86,28),DINO:(28,10),EGYPT:(28,10),SNOW:(34,11),SAFARI:(46,14)}
+for j,(x,y,s) in enumerate(lakes):
+    k=int(reg[int(y/Q),int(x/Q)]);a,b=LS[k];b=b*BK**.7;r=np.hypot((X-x)/(a*s),(Y-y)/(b*s))*(1+.36*fbm(34,3,60+j));m=ss(1.7,1.0,r);hgt=hgt*(1-m)+TOP*m;hgt-=ss(1.02,.7,r)*5;water=np.maximum(water,ss(1.0,.93,r));lk.append((x,y,a*s*1.12,b*s*1.12,TOP-.8,k))
+flat=ss(20,12,droad);hgt=hgt*(1-flat)+TOP*flat;e=ss(12,2,land)*(snowpk<2)*(lava<.01);hgt=hgt*(1-e)+TOP*e
+frm=[(x,y,40*s,15*s*BK**.6,j) for j,(x,y,s) in enumerate(fields)]
+def z_at(x,y):return float(map_coordinates(hgt,[[y/Q],[x/Q]],order=1)[0])
+# ---- colour of the ground
+hx=lambda h:np.array([int(h[i:i+2],16) for i in(1,3,5)],np.float32)/255.
+TX=int(max(1,round(SC)));tn=(H*TX+1,W*TX+1)
+big_=lambda a:zoom(a.astype(np.float32),(tn[0]/a.shape[0],tn[1]/a.shape[1]),order=1)
+f1,f2,f3=[fbm(s,o,q,tn) for s,o,q in((70,4,1),(14,4,2),(4,3,4))]
+G2=dict(a=['#5f8f35','#e2c78e','#2f6a2c','#dfb164','#86809a','#eef4fa','#e2c78e','#578c3b','#cf9a48','#8f979f'],b=['#86ad48','#f0dcae','#4d8a38','#efcf8c','#a7a1b8','#d5e4f2','#efd9a8','#7fab52','#e6bc6a','#a9b0b6'],c=['#4a7a2c','#c9a869','#1f4f22','#c8934a','#645e7c','#c2d6ea','#c9a869','#3f7030','#a87632','#747c86'])
+col=np.zeros((*tn,3),np.float32);v=np.clip(.5+f1*.9+f2*.35,0,1)[...,None];v2=np.clip(-f2*1.3-f1*.4-.1,0,1)[...,None]
+nr=(tn[0]/ny,tn[1]/nx);RG=zoom(reg,nr,order=0)
+for k in range(10):
+    c=hx(G2['a'][k])*(1-v)+hx(G2['b'][k])*v;c=c*(1-v2*.8)+hx(G2['c'][k])*v2*.8;col+=c*(RG==k)[...,None]
+col*=(1+f3*.13)[...,None]
+YY,XX=np.mgrid[0:tn[0],0:tn[1]].astype(np.float32)/TX
+wr=(RG==ROBOT)[...,None];ln=((np.abs((XX%32)-16)>15)|(np.abs((YY%24)-12)>11.2))[...,None];col=np.where(ln&wr,col*.78,col)
+for x,y,a,b,j in frm:
+    e=ss(1.03,.97,np.maximum(np.abs((XX-x)/a+(YY-y)/b*.12),np.abs((YY-y)/b)))[...,None];q=(.5+.5*np.sin((XX-x+(YY-y)*.3)*(1.15 if j else 1.4)))[...,None];c=[hx('#7a5230')*(1-q)+hx('#a67846')*q,hx('#4f8a2c')*q+hx('#6b4a2a')*(1-q),hx('#e0b94a')*q+hx('#b98a2c')*(1-q)][j%3];col=col*(1-e)+c*(1+f3*.15)[...,None]*e
+gy,gx=np.gradient(hgt,Q);slope=big_(np.hypot(gx,gy));Ld=big_(land);Wd=big_(water);sk=big_(snowpk);sw=(RG==SNOW)[...,None];ew=(RG==EGYPT)[...,None];pw=(RG==SPACE)[...,None]
+rk=ss(.62,1.05,slope+f2*.25)[...,None]*(1-ew)*(sk<4)[...,None];rc=hx('#8d7f6c')*(1-v)+hx('#b3a48c')*v;rc=np.where(sw,hx('#a9bccd')*(1-v)+hx('#dfe9f2')*v,rc);rc=np.where(pw,hx('#665f80')*(1-v)+hx('#8a83a3')*v,rc);col=col*(1-rk)+rc*(1+f3*.25)[...,None]*rk
+m=(ss(1.0,1.7,slope+f2*.55+f3*.15-sk*.0045)*(sk>4))[...,None];c=hx('#5f6772')*(1-v)+hx('#8b929c')*v;sn=hx('#f6fafd')*(1-.05*v);mt=(sk>4)[...,None];hi=ss(14,40,sk+f2*14)[...,None];mm=np.clip(m*(1.15-hi*.55),0,1);col=np.where(mt,sn*(1-mm)+c*(1+f3*.3)[...,None]*mm,col)
+x,y,s=VOL;e=ss(66*s,44*s,np.hypot(XX-x,(YY-y)/SIN)+f2*10)[...,None];col=col*(1-e)+(hx('#4a3b36')*(1-v)+hx('#7b6152')*v)*(1+f3*.3)[...,None]*e
+shore=(ss(.0,.12,blur(Wd,4*TX))*(1-ss(.8,1,Wd)))[...,None]*.75*(~sw)*np.where((RG==BAY)[...,None],.25,1);col=col*(1-shore)+hx('#a08a5c')*(1+f3*.15)[...,None]*shore
+DR=big_(droad);dr=DR+f2*1.6+f3*.7
+RD=[('#b48a58','#8a6538'),('#f8ecca','#d8bd85'),('#8a6440','#5f4128'),('#f3e0b2','#c9a566'),('#d3cde4','#8e86ab'),('#bcd1e4','#8aa7c4'),('#e6cd98','#c0a066'),('#b0aaa0','#77736c'),('#b9733f','#84502a'),('#4c5159','#c9ccd0')]
+for k,(c1,c2) in enumerate(RD):
+    D=dr if k!=ROBOT else DR;e=ss(14.5,11.5,D)[...,None];i=ss(11.5,8.5,D)[...,None];c=hx(c2)*(1-i)+hx(c1)*i
+    if k==CASTLE:q=np.sin(XX*1.05+f2*2)*np.sin(YY*1.25+f2*2);c=c*(.82+.28*ss(-.5,.35,np.abs(q)*2-.55))[...,None]
+    if k in(FARM,DINO,SAFARI,EGYPT):c=c*(1-.13*(ss(2.4,0,np.abs(DR-5)))[...,None])
+    e=e*(RG==k)[...,None];col=col*(1-e)+c*(1+f3*.1)[...,None]*e
+L=0
+for a,b,z in segs:
+    if z!=ROBOT:continue
+    q=np.hypot(*(b[:2]-a[:2]))
+    if (L%22)<11:
+        for t in np.linspace(0,1,int(q*TX*2)+2):x,y=(a[:2]+(b[:2]-a[:2])*t)*TX;col[int(y)-TX//2:int(y)+TX//2+1,int(x)-TX//2:int(x)+TX//2+1]=hx('#f3d35a')
+    L+=q
+lav=big_(lava)[...,None];col=np.clip(col*(1-lav)+(hx('#ff5a10')*(1-v)+hx('#ffb52a')*v)*lav,0,1)
+# ---- the gaps to cross, and little islets floating beside the islands
+gaps=[];i=0
+for k in range(9):
+    j=[i for i in range(len(S)) if (S[i][2]==k and i>stops[k][9]) or (S[i][2]==k+1 and i<stops[k+1][0])]
+    o_=[i for i in j if land[int(np.clip(S[i][1]/Q,0,ny-1)),int(np.clip(S[i][0]/Q,0,nx-1))]<5];gaps.append(S[max(0,o_[0]-1):o_[-1]+2,:2])
+islets=[]
+for k in range(10):
+    for _ in range(3 if WIDE else 1):
+        a=(15 if WIDE else 13)+rs.rand()*(13 if WIDE else 8);p=find(k,a+6,a*.8+4,18,'w',400)
+        if p:islets.append((*p,a,k));wet_occ[int(p[1]/Q):int((p[1]+a*1.7)/Q),int((p[0]-a)/Q):int((p[0]+a)/Q)]=1
+# ---- what the page needs to know
+def path(f,lv=0,eps=2):
+    from skimage.measure import approximate_polygon
+    f=np.pad(f,1,constant_values=-1e3);o=''
+    for c in find_contours(f,lv):
+        if len(c)>30:c=approximate_polygon(c,eps/Q);o+='M'+'L'.join(f'{max(0,min(W,(b-1)*Q)):.0f} {max(0,min(H,(a-1)*Q)):.0f}' for a,b in c)+'Z'
+    return o
+near_=[];lift=lambda d_:np.minimum(d_,np.pad(d_,((0,30),(0,0)),mode='edge')[30:])   # tall scenery at the back belongs to its island
+dl=[lift(d_) for d_ in full];areas=[path(np.min([dl[j] for j in range(10) if j!=k],0)-dl[k]) for k in range(10)]
+bx=[]
+for k in range(10):
+    P=outl[k];t=[P[:,1].min()]+[p[2]-{'rocket':62,'lighthouse':47,'castle':74,'windmill':43,'giraffe':45,'sky0':52,'sky1':48,'sky4':50,'balloon':52,'skull':44,'brachio':50}.get(p[0],30)*p[3]*HK for p in put if reg[int(p[2]/Q),int(p[1]/Q)]==k and land[int(p[2]/Q),int(p[1]/Q)]>0]+[y-(108*s if reg[int(y/Q),int(x/Q)]==SNOW else 95*s) for x,y,s in mount if reg[int(y/Q),int(x/Q)]==k]
+    bx.append([round(max(0,P[:,0].min()-12)),round(max(0,min(t)-6)),round(min(W,P[:,0].max()+12)),round(min(H,P[:,1].max()+92))])
+json.dump(dict(W=W,H=H,S=[[round(a,1),round(b,1),int(k)] for a,b,k,_ in S],stops=stops,signs=signs,areas=areas,box=bx),open(f'{lay}_data.json','w'))
+# ================= Blender
+bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene
+def image(n,a):
+    h,w,_=a.shape;im=bpy.data.images.new(n,w,h,alpha=False,float_buffer=False);p=np.ones((h,w,4),np.float32);p[...,:3]=a[::-1];im.pixels.foreach_set(p.ravel());im.update();return im
+def nodes(n):
+    m=bpy.data.materials.new(n);m.use_nodes=True;t=m.node_tree;return m,t,t.nodes['Principled BSDF']
+def tex_mat(n,im,rough,bump=0,scale=1,spec=.3,emit=None):
+    m,t,b=nodes(n);i=t.nodes.new('ShaderNodeTexImage');i.image=im;t.links.new(i.outputs[0],b.inputs['Base Color']);b.inputs['Roughness'].default_value=rough;b.inputs['Specular IOR Level'].default_value=spec
+    if bump:
+        c=t.nodes.new('ShaderNodeTexCoord');z=t.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=scale;z.inputs['Detail'].default_value=4;t.links.new(c.outputs['Object'],z.inputs['Vector']);u=t.nodes.new('ShaderNodeBump');u.inputs['Strength'].default_value=bump;u.inputs['Distance'].default_value=1.5;t.links.new(z.outputs[0],u.inputs['Height']);t.links.new(u.outputs[0],b.inputs['Normal'])
+    if emit is not None:e=t.nodes.new('ShaderNodeTexImage');e.image=emit;t.links.new(e.outputs[0],b.inputs['Emission Color']);b.inputs['Emission Strength'].default_value=1.3
+    return m
+def grid(n,z,mat,keep=None):
+    hh,ww=z.shape;V=np.stack([X.ravel(),-Y.ravel()/SIN,z.ravel()],1).astype(np.float32);V[:ww,1]+=90*(n=='sea');V[-ww:,1]-=90*(n=='sea');i=np.arange(hh*ww).reshape(hh,ww);F=np.stack([i[1:,:-1],i[1:,1:],i[:-1,1:],i[:-1,:-1]],-1).reshape(-1,4)
+    if keep is not None:F=F[keep[F].all(1)]
+    me=bpy.data.meshes.new(n);me.vertices.add(len(V));me.vertices.foreach_set('co',V.ravel());me.loops.add(F.size);me.loops.foreach_set('vertex_index',F.ravel());me.polygons.add(len(F));me.polygons.foreach_set('loop_start',np.arange(len(F))*4)
+    me.update(calc_edges=True);uv=me.uv_layers.new();q=V[F.ravel()];uv.data.foreach_set('uv',np.stack([q[:,0]/W,1+q[:,1]*SIN/H],1).astype(np.float32).ravel());me.polygons.foreach_set('use_smooth',np.ones(len(F),bool));me.materials.append(mat);o=bpy.data.objects.new(n,me);sc.collection.objects.link(o);return o
+grid('land',hgt,tex_mat('land',image('land',col),.95,.35,.45,.15,image('glow',np.clip(lav*(hx('#ff6a18')*(1-v)+hx('#ffc23a')*v),0,1))),None if 0 else (land.ravel()>0))
+MAT={}
+def mat(n):
+    if n in MAT:return MAT[n]
+    m,t,b=nodes(n);s=lambda k,v:setattr(b.inputs[k],'default_value',v);lin=lambda h:tuple(((c/12.92) if c<.04045 else ((c+.055)/1.055)**2.4) for c in hx(h))+(1,)
+    P={ # name: (colour, second colour, roughness, noise scale, bump)
+     'leaf':('#4f8a2e','#86b548',.8,.09,0),'leafd':('#25481a','#345c22',1,.2,0),'leaf2':('#6f9c38','#a5c257',.8,.1,0),'leaf2d':('#35571f','#486f2a',1,.2,0),'jungle':('#2c6b2a','#57963a',.75,.09,0),'jungled':('#173a18','#214d1f',1,.2,0),'fir':('#24543a','#3f7a4c',.85,.12,0),'fird':('#143022','#1c3f2c',1,.2,0),'palm':('#4f9a35','#8cc04a',.6,.1,0),'fern':('#3f8f35','#77b548',.7,.12,0),'acacia':('#6f8f35','#99ac4b',.85,.1,0),'acaciad':('#3c5220','#4a6428',1,.2,0),'grass':('#5a8f34','#89b04a',.9,.2,0),'drygrass':('#b8963f','#e0c56c',.9,.2,0),'wheat':('#d9ac3c','#f1d273',.9,.2,0),
+     'bark':('#5b4230','#7d5f45',.95,.5,.4),'palmbark':('#8b6b48','#b08d62',.95,.6,.5),'coco':('#4a3222','#5b3f2b',.7,1,0),'wood':('#7b5430','#a87a4a',.75,.25,.35),'hull':('#5e3b22','#8d5c33',.65,.2,.35),'logs':('#7a4e2c','#9d6a3f',.8,.35,.6),'hay':('#d3a745','#efcf78',.95,.7,.6),'thatch':('#a98544','#cda964',.98,.8,.7),
+     'rock':('#77746e','#a5a198',.95,.16,.6),'sandrock':('#c08f55','#e2ba7e',.95,.15,.6),'moonrock':('#77718f','#a19ab8',.95,.16,.6),'redrock':('#a35f3a','#c98757',.95,.16,.6),'stone':('#a39f99','#c9c5bd',.92,.35,.5),'pyrstone':('#d6a962','#f0cf92',.95,.3,.5),'mud':('#a9764a','#c4946a',.95,.3,.4),'brick':('#9d4f37','#b8684c',.9,.8,.4),'plaster':('#efe3c8','#fbf4e2',.9,.2,.1),'sand':('#e3c586','#f2dcaa',.95,.6,.3),
+     'snow':('#eef5fb','#ffffff',.7,.2,.15),'iceb':('#d3e9f6','#f3fbff',.45,.3,.35),'white':('#f1f1ee','#ffffff',.5,.2,0),'sailw':('#efe6d0','#fffaf0',.9,.15,.1),'sail':('#f3ead6','#fffaf0',.9,.4,.1),'wool':('#f1ece0','#fffdf6',1,.5,.4),
+     'red':('#c22a20','#dc3a2c',.5,.2,0),'orange':('#e87a1c','#f79a3a',.6,.2,0),'yellow':('#f0b91c','#fbd24a',.55,.2,0),'blue':('#2f78c4','#4a94dc',.6,.2,0),'tealp':('#1fa396','#3cc0b2',.6,.2,0),'pink':('#e2558f','#f07fae',.7,.2,0),'pinkp':('#dd3f86','#ee5d9e',.35,.2,0),'purple':('#7b4bb8','#9a6cd2',.7,.2,0),'khaki':('#7d8a4a','#94a05e',.6,.2,0),'tgreen':('#2f7d32','#3f9742',.4,.2,0),'barnred':('#a32c20','#c2402f',.8,.2,.25),'roofred':('#a8432c','#cc6341',.85,.5,.5),'roofgrey':('#5c5f66','#7b7f87',.8,.4,.3),'roofblue':('#2f4f86','#4a70ab',.7,.4,.4),
+     'dark':('#26262b','#35353c',.6,.3,0),'black':('#0c0c10','#141418',.8,.3,0),'tyre':('#1d1d20','#2b2b2f',.9,.5,.2),'bone':('#efe4c9','#fbf4e0',.7,.3,.1),'dinoblue':('#4f7f9c','#86aebc',.7,.12,.35),'dinored':('#9c5a34','#c98a50',.7,.12,.35),'dinogreen':('#5f7f3c','#8fa85a',.7,.12,.35),'dragon':('#2c7a38','#58a84c',.5,.14,.4),'wing':('#c4502c','#e8883c',.6,.1,.1),'elephant':('#77757a','#97949a',.9,.12,.4),'camel':('#b9854c','#d8aa70',.9,.15,.2),'lion':('#cf9a4c','#e3b76c',.9,.2,.1),'mane':('#7c451c','#a5652c',1,.3,0),
+     'coralp':('#e2467f','#f887ac',.7,.3,.3),'coralo':('#ee7a2c','#fba65a',.7,.3,.3),'coralr':('#c9405a','#e8707f',.7,.3,.3),'shellp':('#f0b7b0','#fde2d8',.4,.5,0),'cactus':('#3f7a40','#64a055',.8,.4,.4)}
+    if n in P:
+        a,c,r,q,bp=P[n];s('Roughness',r);s('Specular IOR Level',.3)
+        co=t.nodes.new('ShaderNodeTexCoord');z=t.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=q;z.inputs['Detail'].default_value=5;ob=t.nodes.new('ShaderNodeNewGeometry');t.links.new(ob.outputs['Position'],z.inputs['Vector'])
+        rp=t.nodes.new('ShaderNodeValToRGB');rp.color_ramp.elements[0].position=.36;rp.color_ramp.elements[1].position=.66;rp.color_ramp.elements[0].color=lin(a);rp.color_ramp.elements[1].color=lin(c);t.links.new(z.outputs[0],rp.inputs[0]);t.links.new(rp.outputs[0],b.inputs['Base Color'])
+        if bp:u=t.nodes.new('ShaderNodeBump');u.inputs['Strength'].default_value=bp;u.inputs['Distance'].default_value=1;y=t.nodes.new('ShaderNodeTexNoise');y.inputs['Scale'].default_value=max(.5,q*3);y.inputs['Detail'].default_value=4;t.links.new(co.outputs['Object'],y.inputs['Vector']);t.links.new(y.outputs[0],u.inputs['Height']);t.links.new(u.outputs[0],b.inputs['Normal'])
+        if n in('leaf','leaf2','jungle','palm','fern','acacia','sailw','wing'):s('Subsurface Weight',0)
+    elif n in('gold','metal'):s('Base Color',lin('#e8b030' if n=='gold' else '#b9bfc9'));s('Metallic',.75);s('Roughness',.32)
+    elif n in('glasslit','bluelit','redlit'):h={'glasslit':'#ffd66e','bluelit':'#58d8ff','redlit':'#ff4030'}[n];s('Base Color',lin(h));s('Emission Color',lin(h));s('Emission Strength',1.4)
+    elif n in('glass','glassb','glassg','crysA','crysB'):h={'glass':'#6f9db8','glassb':'#8fd0e6','glassg':'#7ee08a','crysA':'#4cc6ea','crysB':'#b07cf0'}[n];s('Base Color',lin(h));s('Roughness',.08);s('Specular IOR Level',.8);s('Emission Color',lin(h));s('Emission Strength',.25 if n[0]=='c' else .06)
+    elif n in('giraffe','zebra','cowhide','stripe','towerA','towerB','towerC'):
+        co=t.nodes.new('ShaderNodeTexCoord');mx=t.nodes.new('ShaderNodeValToRGB');mx.color_ramp.interpolation='CONSTANT' if n!='giraffe' else 'LINEAR';E=mx.color_ramp.elements;s('Roughness',.8)
+        if n=='giraffe':z=t.nodes.new('ShaderNodeTexVoronoi');z.feature='DISTANCE_TO_EDGE';z.inputs['Scale'].default_value=.2;t.links.new(co.outputs['Object'],z.inputs['Vector']);out=z.outputs[0];E[0].color=lin('#f0d79a');E[0].position=.07;E[1].color=lin('#a9642a');E[1].position=.11
+        elif n=='zebra':z=t.nodes.new('ShaderNodeTexWave');z.inputs['Scale'].default_value=.17;z.inputs['Distortion'].default_value=2.2;t.links.new(co.outputs['Object'],z.inputs['Vector']);out=z.outputs[0];E[0].color=lin('#1b1b1f');E[1].position=.45;E[1].color=lin('#f5f2ea')
+        elif n=='cowhide':z=t.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=.22;t.links.new(co.outputs['Object'],z.inputs['Vector']);out=z.outputs[0];E[0].color=lin('#f6f1e6');E[1].position=.53;E[1].color=lin('#5a3a26')
+        elif n=='stripe':
+            sp=t.nodes.new('ShaderNodeSeparateXYZ');t.links.new(co.outputs['Object'],sp.inputs[0]);a=t.nodes.new('ShaderNodeMath');a.operation='ARCTAN2';t.links.new(sp.outputs[1],a.inputs[0]);t.links.new(sp.outputs[0],a.inputs[1]);z=t.nodes.new('ShaderNodeMath');z.operation='MULTIPLY';z.inputs[1].default_value=6/6.2832;t.links.new(a.outputs[0],z.inputs[0]);f=t.nodes.new('ShaderNodeMath');f.operation='FRACT';t.links.new(z.outputs[0],f.inputs[0]);out=f.outputs[0];E[0].color=lin('#e23b2c');E[1].position=.5;E[1].color=lin('#ffd45a')
+        else:
+            z=t.nodes.new('ShaderNodeTexBrick');z.offset=0;c={'towerA':'#4f86c4','towerB':'#d98a4a','towerC':'#8a6cc0'}[n];z.inputs['Scale'].default_value=1;z.inputs['Brick Width'].default_value=3.6;z.inputs['Row Height'].default_value=4.6;z.inputs['Mortar Size'].default_value=.75;z.inputs['Mortar Smooth'].default_value=0;z.inputs['Color1'].default_value=lin('#bfe0f5');z.inputs['Color2'].default_value=lin('#ffe08c');z.inputs['Mortar'].default_value=lin(c)
+            sp=t.nodes.new('ShaderNodeSeparateXYZ');t.links.new(co.outputs['Object'],sp.inputs[0]);ad=t.nodes.new('ShaderNodeMath');t.links.new(sp.outputs[0],ad.inputs[0]);t.links.new(sp.outputs[1],ad.inputs[1]);cb=t.nodes.new('ShaderNodeCombineXYZ');t.links.new(ad.outputs[0],cb.inputs[0]);t.links.new(sp.outputs[2],cb.inputs[1]);t.links.new(cb.outputs[0],z.inputs['Vector']);t.links.new(z.outputs[0],b.inputs['Base Color']);s('Roughness',.35);out=None
+        if out is not None:t.links.new(out,mx.inputs[0]);t.links.new(mx.outputs[0],b.inputs['Base Color'])
+    else:raise Exception('material '+n)
+    MAT[n]=m;return m
+CARD={'leaf','leaf2','jungle','fir','palm','fern','acacia','grass','drygrass','wheat','mane','wool'};MESH={}
+def mesh(n):
+    if n in MESH:return MESH[n]
+    V=[];F=[];mi=[];ms=[];o=0
+    for (v_,f_),m in M[n]:
+        if m not in ms:ms.append(m)
+        V.append(v_);F+=[tuple(i+o for i in q) for q in f_];mi+=[ms.index(m)]*len(f_);o+=len(v_)
+    me=bpy.data.meshes.new(n);me.from_pydata(np.vstack(V).tolist(),[],F);me.materials.clear()
+    for m in ms:me.materials.append(mat(m))
+    me.polygons.foreach_set('material_index',mi)
+    b=bmesh.new();b.from_mesh(me);bmesh.ops.recalc_face_normals(b,faces=[f for f in b.faces if ms[f.material_index] not in CARD]);b.to_mesh(me);b.free()
+    me.polygons.foreach_set('use_smooth',[True]*len(me.polygons));me.set_sharp_from_angle(angle=.7);MESH[n]=me;return me
+cnt=0
+def add(n,x,y,s=1,a=0,z=None,sz=1):
+    global cnt;o=bpy.data.objects.new(n,mesh(n));o.location=(x,-y/SIN,(z_at(x,y) if z is None else z));o.scale=(s,s,s*sz);o.rotation_euler=(0,0,a);sc.collection.objects.link(o);cnt+=1
+WAT={'galleon':TOP-4}
+for n,x,y,s,a in put:add(n,x,y,s,a,WAT.get(n))
+# --- cliffs: a lip of turf (or sand, snow, metal) over broken rock
+LIP=['#6d9c3c','#ecd6a4','#3b7730','#e8c27c','#9a94ad','#f1f6fb','#ecd6a4','#659a45','#d9a552','#8b939b'];RK=[('#a06a3e','#4d3a38'),('#d9b375','#a67d49'),('#80583a','#3a2d30'),('#d08a45','#9a5a2c'),('#6f6888','#453f5c'),('#8ea3b8','#5d7087'),('#c9995c','#8f6438'),('#8b8781','#5a5752'),('#b9642f','#7d3f20'),('#5f6872','#3a4149')]
+def cliffmat(k):
+    m,t,b_=nodes(f'cliff{k}');b_.inputs['Roughness'].default_value=.92;b_.inputs['Specular IOR Level'].default_value=.2;g_=t.nodes.new('ShaderNodeNewGeometry');sp=t.nodes.new('ShaderNodeSeparateXYZ');t.links.new(g_.outputs['Position'],sp.inputs[0]);z=t.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=.12;z.inputs['Detail'].default_value=6;t.links.new(g_.outputs['Position'],z.inputs['Vector'])
+    a=t.nodes.new('ShaderNodeMath');a.operation='MULTIPLY_ADD';a.inputs[1].default_value=1/190;a.inputs[2].default_value=.32;t.links.new(sp.outputs[2],a.inputs[0]);q=t.nodes.new('ShaderNodeMath');q.operation='ADD';t.links.new(a.outputs[0],q.inputs[0]);t.links.new(z.outputs[0],q.inputs[1]);rp=t.nodes.new('ShaderNodeValToRGB');E=rp.color_ramp.elements;lin=lambda h:tuple(hx(h)**2.2)+(1,);E[0].position=.18;E[0].color=lin(RK[k][1]);E[1].position=.85;E[1].color=lin(RK[k][0]);t.links.new(q.outputs[0],rp.inputs[0]);t.links.new(rp.outputs[0],b_.inputs['Base Color'])
+    u=t.nodes.new('ShaderNodeBump');u.inputs['Strength'].default_value=.6;u.inputs['Distance'].default_value=1.5;y_=t.nodes.new('ShaderNodeTexNoise');y_.inputs['Scale'].default_value=.4;y_.inputs['Detail'].default_value=5;t.links.new(g_.outputs['Position'],y_.inputs['Vector']);t.links.new(y_.outputs[0],u.inputs['Height']);t.links.new(u.outputs[0],b_.inputs['Normal']);return m
+def lipmat(k):
+    m,t,b_=nodes(f'lip{k}');b_.inputs['Roughness'].default_value=.95;b_.inputs['Specular IOR Level'].default_value=.15;z=t.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=.3;g_=t.nodes.new('ShaderNodeNewGeometry');t.links.new(g_.outputs['Position'],z.inputs['Vector']);rp=t.nodes.new('ShaderNodeValToRGB');E=rp.color_ramp.elements;E[0].position=.3;E[1].position=.7;E[0].color=tuple((hx(LIP[k])*.8)**2.2)+(1,);E[1].color=tuple(np.clip(hx(LIP[k])*1.08,0,1)**2.2)+(1,);t.links.new(z.outputs[0],rp.inputs[0]);t.links.new(rp.outputs[0],b_.inputs['Base Color']);return m
+CM=[cliffmat(k) for k in range(10)];LM=[lipmat(k) for k in range(10)]
+def wall_mesh(P,top,k,q,sub=2,s=1.,name='cliff',D=None):
+    """P: outline in world x,y. Builds the hanging rock (D deep) and the lip of turf round the top."""
+    P=np.concatenate([P[i]+(np.roll(P,-1,0)[i]-P[i])*np.linspace(0,1,sub,endpoint=False)[:,None] for i in range(len(P))]);n=len(P);tn_=np.roll(P,-1,0)-np.roll(P,1,0);tn_/=np.hypot(*tn_.T)[:,None]+1e-9;N=np.stack([tn_[:,1],-tn_[:,0]],1)
+    if (((P-P.mean(0))*N).sum(1)).mean()<0:N=-N
+    def ring(o,z):return np.c_[P+N*np.asarray(o)[:,None],z]
+    def blocks(w):
+        a=np.repeat(q.rand(n//w+2),w);o=q.randint(w);return a[o:o+n]
+    ch,ch2=blocks(3),blocks(2);flip=P*[1,-1]                 # taper leans toward the viewer (smaller y in the world)
+    def down(t,push):
+        A=taper(flip,t)*[1,-1];c=A.mean(0);e=A-c;return c+e*(1+push[:,None])
+    rock=[ring(np.full(n,-1.),np.full(n,top-1.)),ring((ch*4-1.5)*s,top-7*s+q.rand(n))];LV=(.05,.12,.13,.24,.36,.37,.5,.63,.64,.76,.87,.95,1.) if s>.6 else (.12,.3,.55,.8,1.)
+    col_=blocks(5)*.5+blocks(3)*.5
+    for j,t in enumerate(LV):
+        w=(3,4,5)[j%3];push=((blocks(w)-.5)*.13+(col_-.5)*.16+(.05 if j in(2,5,8) else 0))*(1 if t<1 else 0);zz=top-D*t+(blocks(w)-.5)*D*.05*(t<1);rock.append(np.c_[down(min(t,.992),push),zz])
+    lipz=top-(5+ch*7+q.rand(n)*2)*s;lip=[np.c_[P-N*4*s,np.full(n,top+.25)],ring(np.full(n,1.5*s),np.full(n,top+.9*s)),ring((3.6+ch2)*s,np.full(n,top-1.2*s)),ring((3.2+ch2)*s,lipz),ring(np.full(n,-1.),lipz-.5)]
+    for R_,mt in((rock,CM[k]),(lip,LM[k])):
+        V=np.vstack(R_);F=[(a*n+i,a*n+(i+1)%n,(a+1)*n+(i+1)%n,(a+1)*n+i) for a in range(len(R_)-1) for i in range(n)]
+        me=bpy.data.meshes.new(name);me.from_pydata(V.tolist(),[],F);me.materials.append(mt)
+        if mt is LM[k]:me.polygons.foreach_set('use_smooth',[True]*len(me.polygons))
+        bb=bmesh.new();bb.from_mesh(me);bmesh.ops.recalc_face_normals(bb,faces=bb.faces);bb.to_mesh(me);bb.free();sc.collection.objects.link(bpy.data.objects.new(name,me))
+q_=np.random.RandomState(4)
+for k in range(10):wall_mesh(outl[k]*[1,-1/SIN],TOP,k,q_,D=UNDER[k])
+def slab(x,y,a,z,k,seed,lipk=None):
+    q=np.random.RandomState(seed);n=9;an=np.sort(np.arange(n)*2*math.pi/n+q.rand(n)*.45);rr=a*(.82+.3*q.rand(n));P=np.stack([x+np.cos(an)*rr*1.12,-y/SIN+np.sin(an)*rr],1);wall_mesh(P,z,k,q,2,.42,'slab',D=a*(2.6 if lipk is None else lipk))
+    c=P.mean(0);me=bpy.data.meshes.new('cap');me.from_pydata([(*(c+(p-c)*.97),z+.2) for p in P],[],[tuple(range(n))]);me.materials.append(LM[k]);sc.collection.objects.link(bpy.data.objects.new('cap',me))
+RK[8:8]=[];STONE=len(LIP);LIP.append('#a98a72');RK.append(('#8a6a55','#5c4538'));CM.append(cliffmat(STONE));LM.append(lipmat(STONE))
+for i,(x,y,a,k) in enumerate(islets):
+    slab(x,y,a,TOP,k,i*13+5);q=np.random.RandomState(i);pick={FARM:['tree0','bush0'],BAY:['palm1','palm2'],DINO:['jung0','fern0'],EGYPT:['cactus0','sandrock2'],SPACE:['crys0','moonrock2'],SNOW:['sfir0','snowrock1'],PIRATE:['palm0','barrel'],CASTLE:['fir1','bush1'],SAFARI:['acacia1','redrock2'],ROBOT:['lamp','sky3']}[k]
+    add(pick[0],x-a*.2,y+1,.8 if a>20 else .62,q.rand()*6,TOP)
+    if a>19:add(pick[1],x+a*.45,y+3,.7,q.rand()*6,TOP)
+for x,y,a,b,lv,k in lk:                              # lakes
+    m=bpy.data.meshes.new('lake');t_=np.linspace(0,2*math.pi,40,endpoint=False);m.from_pydata([(x+math.cos(q)*a*1.1,-(y+math.sin(q)*b*1.1)/SIN,lv) for q in t_],[],[tuple(range(40))]);nm='lake'+str(k)
+    if nm not in MAT:
+        q,t,b_=nodes(nm);c=hx('#cfe9f5' if k==SNOW else '#2f93b4');b_.inputs['Base Color'].default_value=(*(c**2.2),1);b_.inputs['Roughness'].default_value=.12;zz=t.nodes.new('ShaderNodeTexNoise');zz.inputs['Scale'].default_value=.055;zz.inputs['Detail'].default_value=3;gg=t.nodes.new('ShaderNodeNewGeometry');t.links.new(gg.outputs['Position'],zz.inputs['Vector']);rr=t.nodes.new('ShaderNodeValToRGB');rr.color_ramp.elements[0].position=.35;rr.color_ramp.elements[1].position=.65;rr.color_ramp.elements[0].color=(*(hx('#a9d3e8' if k==SNOW else '#2fb0bf' if k==BAY else '#17607c')**2.2),1);rr.color_ramp.elements[1].color=(*(hx('#e6f6fd' if k==SNOW else '#8fe6de' if k==BAY else '#49b3bb')**2.2),1);t.links.new(zz.outputs[0],rr.inputs[0]);t.links.new(rr.outputs[0],b_.inputs['Base Color']);z=t.nodes.new('ShaderNodeTexNoise');z.inputs['Scale'].default_value=.12;ge=t.nodes.new('ShaderNodeNewGeometry');t.links.new(ge.outputs['Position'],z.inputs['Vector']);u=t.nodes.new('ShaderNodeBump');u.inputs['Strength'].default_value=.12;t.links.new(z.outputs[0],u.inputs['Height']);t.links.new(u.outputs[0],b_.inputs['Normal']);MAT[nm]=q
+    m.materials.append(MAT[nm]);sc.collection.objects.link(bpy.data.objects.new('lake',m))
+# bridges wherever the road is over water
+pl=[];L=0;nxt=0
+for pi_,(a,b) in enumerate(zip(S[:-1],S[1:])):
+    v_=b[:2]-a[:2];q=np.hypot(*v_)
+    while nxt<L+q:
+        x,y=a[:2]+v_*(nxt-L)/max(q,1e-6);i,j=int(round(y/Q)),int(round(x/Q))
+        if on[pi_] and S[pi_][2]==PIRATE:
+            an=math.atan2(-v_[1]/SIN,v_[0]);pl.append(mo.mv(mo.box(0,0,0,3.1,22,1.4),x,-y/SIN,TOP+.4+rs.rand()*.5,1,an+r_()*.12))
+            if int(nxt/4)%6==0:
+                for s in(-1,1):pl.append(mo.mv(mo.cyl(0,s*10.6,-4,1.1,9,n=8),x,-y/SIN,TOP+1,1,an))
+        nxt+=4
+    L+=q
+if pl:M['bridge']=[(mo.cat(*pl),'wood')];o=bpy.data.objects.new('bridge',mesh('bridge'));sc.collection.objects.link(o)
+# --- small scenery, thickly planted
+dens=fbm(85,3,91)
+def scatter(k,names,n,w,hh,s=(.8,1.2),gap=9,lo=-9,m=7,zone='l',pad=1):
+    c=S[S[:,2]==k];x0,x1,y0,y1=c[:,0].min()-170,c[:,0].max()+170,c[:,1].min()-170,c[:,1].max()+170;done=0
+    for _ in range(n*45):
+        if done>=n:break
+        x=x0+rs.rand()*(x1-x0);y=y0+rs.rand()*(y1-y0);i,j=int(y/Q),int(x/Q)
+        if not(4<i<ny-4 and 4<j<nx-4) or reg[i,j]!=k or dens[i,j]<lo or (land[i,j]<m if zone=='l' else wet_occ[i,j]):continue
+        q=s[0]+rs.rand()*(s[1]-s[0]);z=(z_at(x,y)-TOP)*COS if zone=='l' else 0;a=max(0,int((y-z-hh*q*HK)/Q));b=int((y-z+3)/Q)+1;l,r=max(0,int((x-w*q)/Q)),int((x+w*q)/Q)+1
+        if (occ if zone=='l' else wet_occ)[a:b,l:r].any() or soft[max(0,i-gap//Q):i+gap//Q+1,max(0,j-gap//Q):j+gap//Q+1].any() or hgt[i,j]>TOP+26 or (hgt[max(0,i-2):i+3,max(0,j-2):j+3].ptp() if hasattr(hgt,'ptp') else np.ptp(hgt[max(0,i-2):i+3,max(0,j-2):j+3]))>9 or water[i,j]>.05 or lava[i,j]>.1:continue
+        if k==FARM and any(abs(x-f[0])<f[2]+4 and abs(y-f[1])<f[3]+4 for f in frm):continue
+        add(names[rs.randint(len(names))],x,y,q,rs.rand()*6.283,None if zone=='l' else 0);soft[max(0,i-1):i+2,max(0,j-1):j+2]=1;done+=1
+    return done
+T_=['tree0','tree1','tree2','tree3','tree4'];J_=['jung0','jung1','jung2']
+for x,y,a,b,j in frm:
+    if j%3==1:add('cabbage',x,y+1,min(1.2,a/34),0)
+    if j%3==2:add('crop',x,y,a/32,0)
+scatter(FARM,T_,52,9,25,(.75,1.05),11,.0);scatter(FARM,['sheep','sheep','cow'],9,8,9,(1,1.15),12);scatter(FARM,['hay'],5,6,8,(.9,1.1),14);scatter(FARM,['fence'],4,20,6,(.9,1),16);scatter(FARM,['bush0','bush1','bush2'],26,6,6,(.7,1.1),6);scatter(FARM,['flow0','flow1','flow2'],34,6,4,(.8,1.1),6);scatter(FARM,T_,16,9,25,(.7,1),10)
+scatter(BAY,['palm0','palm1','palm2','palm3'],26,10,26,(.8,1.05),11);scatter(BAY,['umb0','umb1','umb2'],16,12,16,(.85,1),15);scatter(BAY,['castleS','starfish','shell','rock0','rock1'],26,7,7,(.8,1.1),8);scatter(BAY,['tuft0','tuft1','bush1'],22,5,5,(.8,1.1),6,.05);0
+scatter(DINO,J_+['tree2','palm3'],85,9,28,(.8,1.15),9,-.05);scatter(DINO,['palm0','palm1','palm2'],16,10,26,(.85,1.1),9);scatter(DINO,['fern0','fern1','jbush0','jbush1','jbush2'],60,7,5,(.8,1.2),6);scatter(DINO,['rock0','rock1','rock2'],9,8,6,(.8,1.2),8);scatter(DINO,J_,25,9,28,(.7,1),8)
+for x,y,a,b,lv,k in lk:
+    if k==EGYPT:
+        for i in range(9):
+            t=i*.7+.3;px,py=x+math.cos(t)*a*1.12,y+math.sin(t)*b*1.2
+            if droad[int(py/Q),int(px/Q)]>18 and math.sin(t)<.5:add(f'palm{i%4}',px,py,.8+.2*rs.rand(),t)
+            add(f'tuft{i%3}',x+math.cos(t+.3)*a*1.1,y+math.sin(t+.3)*b*1.15,.9)
+scatter(EGYPT,['palm0','palm1'],12,10,24,(.75,.95),10,.05);scatter(EGYPT,['cactus0'],9,6,13,(.9,1.2),12);scatter(EGYPT,['sandrock0','sandrock1','sandrock2','sandrock3'],24,9,6,(.6,1.2),9);scatter(EGYPT,['dry0','dry1'],12,5,5,(.8,1),8)
+scatter(SPACE,['moonrock0','moonrock1','moonrock2','moonrock3'],38,8,6,(.5,1.2),8);scatter(SPACE,['crys0','crys1'],15,8,13,(.7,1.15),11)
+F_=['sfir0','sfir1','sfir2'];scatter(SNOW,F_,70,8,28,(.75,1.1),8,-.08);scatter(SNOW,['snowrock0','snowrock1','snowrock2','snowrock3'],18,9,8,(.6,1.1),9);scatter(SNOW,F_,24,8,28,(.7,1),8)
+scatter(PIRATE,['palm0','palm1','palm2','palm3'],22,9,24,(.8,1.05),9);scatter(PIRATE,['tuft0','bush1','tuft2'],16,5,5,(.8,1.2),7);scatter(PIRATE,['barrel','rock0','rock2'],14,6,8,(.8,1),8)
+scatter(CASTLE,T_,80,9,25,(.8,1.1),10,-.02);scatter(CASTLE,['bush0','bush1','flow1','flow2'],38,6,5,(.8,1.1),6);scatter(CASTLE,['fir0','fir1','fir2'],18,8,27,(.75,1.05),9);scatter(CASTLE,['rock0','rock1','sheep'],10,8,6,(.7,1),9)
+scatter(SAFARI,['acacia0','acacia1'],14,16,25,(.6,.9),16);scatter(SAFARI,['dry0','dry1','dry2'],120,5,6,(.8,1.3),5);scatter(SAFARI,['redrock0','redrock1','redrock2','redrock3'],16,9,6,(.7,1.4),10);scatter(SAFARI,['bush0','bush2'],12,6,6,(.7,1),9)
+scatter(ROBOT,['lamp'],24,4,18,(.9,1.05),14);scatter(ROBOT,['tree0','tree1','tree4'],24,8,24,(.6,.75),10);scatter(ROBOT,['bush0','bush1'],16,6,5,(.7,.9),8);scatter(ROBOT,['sky2','sky3'],7,12,24,(.7,.85),14)
+print('things placed',cnt,round(time.time()-T0),'s')
+for x,y,s_ in lakes:
+    if reg[int(y/Q),int(x/Q)]==BAY:add('dinghy',x+18*s_,y+5,.85*s_,.3,TOP-1)
+# ================= crossings: one kind for each gap
+KIND=['bridge','beanstalk','stones','ladder','cablecar','zipwire','rope','balloon','rails']
+class Way:
+    def __init__(w,P,sag):
+        d=np.r_[0,np.cumsum(np.hypot(np.diff(P[:,0]),np.diff(P[:,1])/SIN))];w.P,w.d,w.L,w.sag=P,d,d[-1],sag
+    def at(w,s_):
+        t=np.clip(s_/w.L,0,1);z=TOP+.6-w.sag*4*t*(1-t);f=lambda u:np.array([np.interp(u,w.d,w.P[:,0]),-(np.interp(u,w.d,w.P[:,1])+(z-TOP)*COS)/SIN]);p=f(s_);a,b=f(max(0,s_-3)),f(min(w.L,s_+3));an=math.atan2(b[1]-a[1],b[0]-a[0]);return p[0],p[1],z,an
+    def side(w,s_,o,dz=0):x,y,z,a=w.at(s_);return(x-math.sin(a)*o,y+math.cos(a)*o,z+dz)
+def rope(pts,rad,n=6):return mo.cat(*[mo.rod(a,b,rad,rad,n) for a,b in zip(pts[:-1],pts[1:]) if np.linalg.norm(np.array(a)-b)>.05])
+def ribbon(w,prof,step=4):
+    n=max(4,int(w.L/step));m=len(prof);V=[w.side(w.L*i/n,o,dz) for i in range(n+1) for o,dz in prof];return np.array(V,float),[(i*m+j,i*m+j+1,(i+1)*m+j+1,(i+1)*m+j) for i in range(n) for j in range(m-1)]
+def place(g,w,s_,lift=0,turn=0,sc_=1):x,y,z,a=w.at(s_);return mo.mv(g,x,y,z+lift,sc_,a+turn)
+def build(kind,P,k):
+    q=np.random.RandomState(k+50);w=Way(P,{'rope':11,'bridge':-5,'ladder':3,'beanstalk':-22}.get(kind,0));L_=w.L;st=lambda gap,e=0:np.linspace(e,L_-e,max(2,int(round((L_-2*e)/gap))+1))
+    if kind in('bridge','rope'):
+        gap=4.4 if kind=='bridge' else 6.2;wd=25 if kind=='bridge' else 21;o=[(mo.cat(*[place(mo.box(0,0,0,3.6 if kind=='bridge' else 4.1,wd+q.rand()*1.5,1.5),w,s_,q.rand()*.4,(q.rand()-.5)*(.05 if kind=='bridge' else .14)) for s_ in st(gap)]),'wood')]
+        if kind=='bridge':
+            ps=st(24);o+=[(mo.cat(*[mo.mv(mo.cyl(0,0,-5,1.3,17,n=8),*w.side(s_,e)) for s_ in ps for e in(-wd/2,wd/2)]),'hull'),(mo.cat(*[rope([w.side(s_,e,h) for s_ in st(8)],.95) for e in(-wd/2,wd/2) for h in(10.5,5.8)]),'wood'),(mo.cat(*[rope([w.side(s_,e,-1.5) for s_ in st(8)],1.3) for e in(-wd/3,wd/3)]),'hull')]
+        else:
+            hs=lambda s_:13-6.5*math.sin(math.pi*np.clip(s_/L_,0,1));o+=[(mo.cat(*[mo.mv(mo.cyl(0,0,-6,1.9,24,1.5,n=9),*w.side(s_,e)) for s_ in(1,L_-1) for e in(-wd/2,wd/2)]),'hull'),(mo.cat(*[rope([w.side(s_,e,hs(s_)+3) for s_ in st(7)],.75) for e in(-wd/2,wd/2)],*[rope([w.side(s_,e,.2) for s_ in st(7)],.7) for e in(-wd/2.3,wd/2.3)],*[mo.rod(w.side(s_,e,0),w.side(s_,e,hs(s_)+3),.4,.4,5) for s_ in st(12.4,6) for e in(-wd/2,wd/2)]),'rope')]
+    elif kind=='beanstalk':
+        sp=lambda s_,o=0,dz=0:np.array(w.side(s_,o,dz+3));ss_=st(2.2);o=[(mo.cat(rope([sp(s_) for s_ in ss_],5,10),*[rope([sp(s_,5.6*math.cos(s_*.19+ph),5.6*math.sin(s_*.19+ph)) for s_ in ss_],2.9,7) for ph in(0,2.1,4.2)]),'stalk')]
+        for e_ in(0,L_):
+            b=sp(e_);o.append((mo.cat(*[rope([b,b+[math.cos(a)*7,math.sin(a)*7,-6],b+[math.cos(a)*9,math.sin(a)*9,-20]],2.4,6) for a in np.arange(4)*1.57+.4]),'stalk'))
+        lv=[];x_=q.rand
+        for j,s_ in enumerate(st(8.5,4)):
+            sd=1 if j%2 else -1;_,_,_,a=w.at(s_);tg=np.array([math.cos(a),math.sin(a),0]);b=sp(s_,sd*3,2);tip=sp(s_+5,sd*(31+x_()*8),9+x_()*8);V=[];F=[]
+            for u in np.linspace(0,1,9):
+                c=b+(tip-b)*u+[0,0,3*math.sin(math.pi*u)];wd=12.5*math.sin(math.pi*min(1,u*1.05))**.75+.2;n=len(V);V+=[c-tg*wd,c+[0,0,.6],c+tg*wd]
+                if n:F+=[(n-3,n,n+1,n-2),(n-2,n+1,n+2,n-1)]
+            lv.append((np.array(V),F))
+            if j%3==1:c=sp(s_+2,-sd*5,-3);lv.append(rope([c+[math.cos(t)*2.5,math.sin(t)*2.5,-t*1.6] for t in np.linspace(0,9,20)],.45,5))
+        o.append((mo.cat(*lv),'leaf2'))
+    elif kind=='ladder':
+        o=[(mo.cat(*[rope([w.side(s_,e) for s_ in st(8)],1.55,8) for e in(-9.5,9.5)]),'hull'),(mo.cat(*[mo.rod(w.side(s_,-10,.4),w.side(s_,10,.4),1.25,1.25,8) for s_ in st(8.4,4)]),'wood'),(mo.cat(*[mo.mv(mo.cyl(0,0,-1.6,2.1,3.2,n=8),*w.side(s_,e)) for s_ in st(25.2,4) for e in(-9.5,9.5)]),'rope')]
+    elif kind in('zipwire','cablecar'):
+        zw=kind=='zipwire';h0,h1=(54,40) if zw else (52,52);A=np.array(w.side(2,0,h0-2));B=np.array(w.side(L_-2,0,h1-2))
+        cab=lambda t,e=0:A+(B-A)*t+np.array(w.side(0,e,0))-np.array(w.side(0,0,0))-[0,0,(8 if zw else 6)*4*t*(1-t)]
+        o=[]
+        for s_,h in((2,h0),(L_-2,h1)):
+            if zw:o+=[(mo.cat(*[mo.rod(w.side(s_,e,-4),w.side(s_,e*.35,h),2.6,2.1,8) for e in(-15,15)],mo.rod(w.side(s_,-8,h-3),w.side(s_,8,h-3),2,2,8)),'hull')]
+            else:o+=[(mo.cat(*[mo.rod(w.side(s_,e,-4),w.side(s_,e*.3,h-1),2.3,1.8,6) for e in(-13,13)],mo.rod(w.side(s_,-11,h),w.side(s_,11,h),2,2,6),*[mo.rod(w.side(s_,e*.75,h*.35),w.side(s_,-e*.55,h*.7),1.1,1.1,5) for e in(-11,11)]),'metal'),(mo.cat(*[mo.mv(mo.cyl(0,0,-1,3.4,2,n=12),*w.side(s_,e,h+.5)) for e in(-6,6)]),'red')]
+        T=np.linspace(0,1,40)
+        if zw:
+            o.append((rope([cab(t) for t in T],.95,6),'dark'));c=cab(.42);_,_,_,a=w.at(L_*.42)
+            o+=[(mo.mv(mo.box(0,0,-2.5,8,4.5,5),*c,1,a),'red'),(mo.mv(mo.cyl(0,0,-.9,2.2,1.8,n=10),*(c+[0,0,1.4]),1,a),'metal'),(mo.cat(mo.rod(c+[0,0,-2.5],c+[-4,0,-20],.6,.6,4),mo.rod(c+[0,0,-2.5],c+[4,0,-20],.6,.6,4)),'rope'),(mo.mv(mo.box(0,0,0,14,6,2.2),*(c+[0,0,-21.5]),1,a),'yellow')]
+        else:
+            o.append((mo.cat(*[rope([cab(t,e) for t in T],.9,6) for e in(-6,6)]),'dark'));c=cab(.55);_,_,_,a=w.at(L_*.55);g=c+[0,0,-24]
+            o+=[(mo.rod(c,g+[0,0,12],1,1,6),'metal'),(mo.mv(mo.box(0,0,0,20,15,15),*(g-[0,0,9]),1,a),'red'),(mo.mv(mo.box(0,0,0,20.6,15.6,6),*(g-[0,0,1]),1,a),'glass'),(mo.mv(mo.box(0,0,0,21.5,16.5,2.4),*(g+[0,0,5.6]),1,a),'white'),(mo.mv(mo.box(0,0,0,6,6,3),*(g+[0,0,7.8]),1,a),'metal')]
+    elif kind=='balloon':
+        x,y,_,a=w.at(L_*.5);S_=3.1;o=[]
+        ob=bpy.data.objects.new('ride',mesh('balloon'));ob.location=(x,y,TOP+3-28*S_);ob.scale=(S_,)*3;ob.rotation_euler=(0,0,a);sc.collection.objects.link(ob)
+        bk=np.array([x,y,TOP+3+1.5*S_])
+        for s_ in(4,L_-4):
+            p_=np.array(w.side(s_,0,0));o+=[(mo.cat(mo.cyl(p_[0],p_[1],p_[2]-3,2.4,13,n=8),mo.sph(p_[0],p_[1],p_[2]+10,2.8,n=8)),'hull'),(rope([p_+[0,0,9]+(bk-p_-[0,0,9])*t-[0,0,6*math.sin(math.pi*t)] for t in np.linspace(0,1,14)],.85,5),'rope')]
+    elif kind=='rails':
+        o=[(mo.cat(*[place(mo.box(0,0,-1.6,3.6,25,1.8),w,s_,0,(q.rand()-.5)*.05) for s_ in st(8.2)]),'hull'),(mo.cat(*[ribbon(w,[(e-1,.2),(e-1,2.6),(e+1,2.6),(e+1,.2),(e-1,.2)]) for e in(-7.5,7.5)]),'metal'),(mo.cat(*[rope([w.side(s_,e,-3) for s_ in st(8)],1.5) for e in(-7.5,7.5)],*[rope([w.side(s_,-7.5,-3),w.side(s_,0,-13),w.side(s_,7.5,-3)],1.1) for s_ in st(24)],rope([w.side(s_,0,-13) for s_ in st(8)],1.2)),'wood')]
+    n_=f'cross{k}';M[n_]=o;ob=bpy.data.objects.new(n_,mesh(n_));sc.collection.objects.link(ob)
+def em(n,c,st_,rough=.5,alpha=1):
+    m,t,b_=nodes(n);h=tuple(hx(c)**2.2)+(1,);b_.inputs['Base Color'].default_value=h;b_.inputs['Roughness'].default_value=rough;b_.inputs['Emission Color'].default_value=h;b_.inputs['Emission Strength'].default_value=st_;b_.inputs['Alpha'].default_value=alpha;MAT[n]=m
+for n_,c_ in zip(('rb0','rb1','rb2','rb3','rb4','rb5'),('#f0433a','#ff9a2e','#ffe03c','#4cc552','#3f94ee','#9a5bd6')):em(n_,c_,.28)
+em('starlit','#ffc21f',.32);em('iceslide','#a8dcf5',.12,.12);em('cloud','#e9f2fb',.42,1);em('stalk','#4c9a34',0,.6);em('rope','#b8935a',0,.95)
+for k in range(9):
+    if KIND[k]=='stones':
+        w=Way(gaps[k],0);n=max(2,int(round(w.L/(58 if WIDE else 44))))
+        for j in range(n):
+            s_=13+(w.L-26)*(j+.5)/n;x,y,z,a=w.side(s_,7 if j%2 else -7)+(0,);slab(x,-y*SIN,15+rs.rand()*5,TOP,STONE,j*7+k,1.7)
+    else:build(KIND[k],gaps[k],k)
+# --- hanging greenery, and two springs that pour off into the clouds
+for k in(FARM,DINO,CASTLE):
+    P=outl[k];fr=P[P[:,1]>P[:,1].mean()+20];q=np.random.RandomState(k+9)
+    for _ in range(26 if k==DINO else 13):
+        x,y=fr[q.randint(len(fr))]+(q.rand(2)-.5)*[14,3];L_=16+q.rand()*(52 if k==DINO else 30);n=int(L_*2.2);t=q.rand(n);A=np.c_[x+np.sin(t*5+x)*2.2+q.normal(size=n)*1.3,np.full(n,-(y+2.5)/SIN-1.5)+q.normal(size=n)*1.2,TOP-3-t*L_];g_=mo.cards(A,np.tile([0,-.9,.45],(n,1)),1.7,int(x));M[f'vine{k}{_}']=[(g_,'jungle' if k==DINO else 'leaf')];sc.collection.objects.link(bpy.data.objects.new('vine',mesh(f'vine{k}{_}')))
+for k,dx in((BAY,-.42),(DINO,.4)):
+    P=outl[k];cx,cy,A,B,_=ISL[k];x=cx+dx*A;f=P[np.argsort(np.abs(P[:,0]-x))[:6]];y=f[:,1].max();n=30;t=np.linspace(0,1,n);w_=7.5;V=[]
+    for u in t:
+        for e in(-1,-.5,0,.5,1):V.append((x+e*w_*(1+u*.9)+math.sin(u*9+e)*.8,-(y)/SIN-4-u*9-1.2*(1-e*e),TOP-15-u*215))
+    M[f'fall{k}']=[((np.array(V),[(i*5+j,i*5+j+1,(i+1)*5+j+1,(i+1)*5+j) for i in range(n-1) for j in range(4)]),'fall')]
+    if 'fall' not in MAT:
+        m,tr,b_=nodes('fall');g_=tr.nodes.new('ShaderNodeNewGeometry');mp=tr.nodes.new('ShaderNodeMapping');mp.inputs['Scale'].default_value=(.5,.5,.035);tr.links.new(g_.outputs['Position'],mp.inputs['Vector']);nn=tr.nodes.new('ShaderNodeTexNoise');nn.inputs['Scale'].default_value=1;nn.inputs['Detail'].default_value=4;tr.links.new(mp.outputs[0],nn.inputs['Vector']);rr=tr.nodes.new('ShaderNodeValToRGB');E=rr.color_ramp.elements;E[0].position=.36;E[0].color=tuple(hx('#58bfe6')**2.2)+(1,);E[1].position=.6;E[1].color=(1,1,1,1);tr.links.new(nn.outputs[0],rr.inputs[0]);tr.links.new(rr.outputs[0],b_.inputs['Base Color']);tr.links.new(rr.outputs[0],b_.inputs['Emission Color']);b_.inputs['Emission Strength'].default_value=.22;b_.inputs['Roughness'].default_value=.3
+        sp=tr.nodes.new('ShaderNodeSeparateXYZ');tr.links.new(g_.outputs['Position'],sp.inputs[0]);mr=tr.nodes.new('ShaderNodeMapRange');mr.inputs['From Min'].default_value=TOP-228;mr.inputs['From Max'].default_value=TOP-120;tr.links.new(sp.outputs[2],mr.inputs['Value']);tr.links.new(mr.outputs[0],b_.inputs['Alpha']);MAT['fall']=m
+    sc.collection.objects.link(bpy.data.objects.new('fall',mesh(f'fall{k}')));add('rock2',x-9,y+2,.7,1,TOP-20);add('rock1',x+9,y+2,.7,2,TOP-21)
+# --- clouds, far below
+CL=[]
+for i in range(5):
+    q=np.random.RandomState(i+3);c=[((q.rand()-.5)*2*(46+8*i),(q.rand()-.5)*26,q.rand()*12) for _ in range(11)];g_=mo.sdf([(p,(p[0]+4,p[1],p[2]+1),(20-abs(p[0])*.22)*(.7+.45*q.rand())+4,(18-abs(p[0])*.2)*(.7+.4*q.rand())+4) for p in c],2.4,3.2);M[f'cloud{i}']=[(g_,'cloud')]
+clouds=[]
+def cloud(xs,ys,z,s_):
+    add(f'cloud{rs.randint(5)}',xs,ys+(z-TOP)*COS,s_,(rs.rand()-.5)*.5,z);clouds.append(sc.collection.objects[-1])
+hop2=blur(under.astype(np.float32),12);got=[]
+for _ in range(4000):
+    if len(got)>=(58 if WIDE else 46):break
+    x,y=rs.rand()*W,rs.rand()*H;s_=.6+rs.rand()*1.25
+    if hop2[int(y/Q)%ny,int(x/Q)%nx]>(.35 if WIDE else .8) or any(math.hypot(x-a,(y-b)*1.7)<62*(s_+c) for a,b,c in got):continue
+    got.append((x,y,s_));cloud(x,y,-330-rs.rand()*120,s_)
+for k,P in enumerate(outl):
+    for _ in range(2):cloud(P[:,0].mean()+(rs.rand()-.5)*170,P[:,1].max()+(92 if WIDE else 118)+rs.rand()*22,-150-rs.rand()*30,.42+rs.rand()*.3)
+for n_,x,y,s_,a in put:
+    if n_=='galleon':
+        for e in(-1,0,1):cloud(x+e*24,y+20+abs(e)*2,TOP-14,.34)
+import gc
+for n_ in 'RG DR mt hi col v v2 f1 f2 f3 rk rc rk hi mm mt m sn be sa wet e i c dr dp fo reef lav XX YY Hh Ld Wd sk slope sw pw ew wr ln shore D q sk_ own wt d'.split():globals().pop(n_,None)
+gc.collect()
+# --- light and camera
+w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.52,.68,1,1);w.node_tree.nodes['Background'].inputs[1].default_value=.72
+l=bpy.data.lights.new('sun','SUN');l.energy=3.6;l.angle=.045;l.color=(1,.93,.8);o=bpy.data.objects.new('sun',l);import mathutils;o.rotation_euler=mathutils.Vector((.62,.36,-.80)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o)
+c=bpy.data.cameras.new('c');c.type='ORTHO';c.ortho_scale=max(W,H);c.clip_end=20000;c.clip_start=1;o=bpy.data.objects.new('c',c);v_=mathutils.Vector((0,COS,-SIN));o.rotation_euler=v_.to_track_quat('-Z','Y').to_euler();o.location=mathutils.Vector((W/2,-H/2/SIN,TOP))-v_*5000;sc.collection.objects.link(o);sc.camera=o
+sc.render.engine='CYCLES';cy=sc.cycles;cy.device='CPU';cy.samples=SPP;cy.use_denoising=True;cy.denoiser='OPENIMAGEDENOISE';cy.max_bounces=4;cy.diffuse_bounces=2;cy.glossy_bounces=2;cy.transparent_max_bounces=4;cy.use_adaptive_sampling=True;cy.adaptive_threshold=.03;cy.caustics_reflective=cy.caustics_refractive=False
+sc.render.resolution_x=round(W*SC);sc.render.resolution_y=round(H*SC);sc.render.resolution_percentage=100;sc.view_settings.view_transform='Standard';sc.view_settings.look='None';sc.view_settings.exposure=-.05;sc.render.image_settings.file_format='PNG';sc.render.use_persistent_data=True;sc.render.threads_mode='AUTO'
+sc.render.use_persistent_data=True;sc.render.use_border=True;sc.render.use_crop_to_border=True
+from PIL import Image;import os
+def strips(out,n,rx,ry,mode,ov):
+    im=Image.new(mode,(rx,ry));h=ry/n
+    for i in range(n):
+        f=f'{out}.{i}.png';y0=max(0,int(i*h)-ov);y1=min(ry,int((i+1)*h)+ov)
+        if not os.path.exists(f):
+            sc.render.border_min_x=0;sc.render.border_max_x=1;sc.render.border_min_y=1-y1/ry;sc.render.border_max_y=1-y0/ry;sc.render.filepath=f;bpy.ops.render.render(write_still=True);print('strip',i,round(time.time()-T0),flush=True)
+        p=Image.open(f).convert(mode);t=int(i*h)-y0;im.paste(p.crop((0,t,rx,t+int((i+1)*h)-int(i*h))),(0,int(i*h)))
+    im.save(out)
+sc.render.film_transparent=True;sc.render.image_settings.color_mode='RGBA'
+strips(OUT.replace('.png','_raw.png'),6,sc.render.resolution_x,sc.render.resolution_y,'RGBA',24)
+im=np.asarray(Image.open(OUT.replace('.png','_raw.png'))).astype(np.float32)/255;h,w=im.shape[:2];sm=lambda a:np.asarray(Image.fromarray(a.astype(np.float32)).resize((w,h),Image.BICUBIC))
+v_=np.clip(.5+sm(fbm(260,3,71))*.9,0,1)[...,None];wisp=(ss(.02,.6,sm(fbm(150,5,72)))*.55)[...,None];sky=(hx('#5aaee8')*(1-v_)+hx('#86cbf4')*v_) if WIDE else (hx('#4f9fdf')*(1-v_)+hx('#7cc3f0')*v_);sky=sky*(1-wisp)+wisp
+gy_,gx_=np.mgrid[0:h,0:w].astype(np.float32);ed_=np.minimum(gy_,h-gy_)/SC
+ed_=np.minimum(ed_,np.minimum(gx_,w-gx_)/SC)
+ed_=ss(130,8,ed_)[...,None];sky=sky*(1-ed_)+hx('#62b3ea')*ed_;a_=im[...,3:];Image.fromarray((np.clip(im[...,:3]*a_+sky*(1-a_),0,1)*255).astype(np.uint8)).save(OUT);del im,sky,wisp,v_
+if 'mask' in sys.argv:
+    for o in clouds:o.hide_render=True
+    cy.samples=6;cy.use_denoising=False;sc.render.resolution_x//=2;sc.render.resolution_y//=2
+    strips(OUT.replace('.png','_mask.png'),2,sc.render.resolution_x,sc.render.resolution_y,'RGBA',0)
+print('finished',round(time.time()-T0),'s',flush=True)
+
+
+==================== backdrops.py ====================
+# Backdrops for the painting screen, one per land. Usage: python backdrops.py wide|tall SCALE SAMPLES OUTDIR [land numbers]
+# Needs models.py and make_sky.py beside it (it borrows the materials from there).
+import sys,math,time,os,numpy as np,bpy,bmesh
+from scipy.ndimage import map_coordinates,gaussian_filter
+from PIL import Image
+from models import M
+lay,SC,SPP,OUT=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]),sys.argv[4];which=[int(a) for a in sys.argv[5:]] or range(10)
+os.makedirs(OUT,exist_ok=True);WIDE=lay=='wide';T0=time.time()
+W,H=(1600,1000) if WIDE else (800,1600);HOR=.36 if WIDE else .15;F=1750 if WIDE else 1500;CAM=78 if WIDE else 74
+hx=lambda h:np.array([int(h[i:i+2],16) for i in(1,3,5)],float)/255.;ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+src=open('make_sky.py').read();src=src[src.index("def nodes(n):"):src.index("def tex_mat(")]+src[src.index("MAT={}\ndef mat(n):"):src.index("cnt=0\ndef add(")]
+TREES=['tree0','tree1','tree2','tree3','tree4'];JUN=['jung0','jung1','jung2'];FIRS=['sfir0','sfir1','sfir2'];PALMS=['palm0','palm1','palm2','palm3']
+# heroes: (model, across -1..1, distance, size, turn); small: (models, how many, size)
+L=[
+ dict(g=('#5f8f35','#8db84c','#4a7a2c'),path='#b48a58',sky=('#58aee6','#d8f0fb'),hill=70,hero=[('barn',.42,520,2.3,-.35),('windmill',-.78,560,2.5,.3),('house',.86,470,2.0,-.5),('tractor',-.6,330,1.5,.5),('hay',.62,330,1.6,.4),('cow',-.86,250,1.7,.3),('cow',.2,420,1.6,2.8)],back=(TREES,46,(1.1,1.7)),small=(['flow0','flow1','flow2','bush0','bush1','tuft0','sheep'],54,(.9,1.4))),
+ dict(g=('#e2c78e','#f3dfb2','#d0b073'),path='#f8ecca',sky=('#3fb0e8','#d3f3fb'),hill=6,sea=560,hero=[('lighthouse',.62,540,2.7,0),('hut0',-.86,430,2.1,.35),('hut1',-.66,460,2.1,.25),('hut2',-.48,490,2.1,.15),('dinghy',.2,900,3.4,.3),('dinghy2',-.25,1100,3.2,-.4),('umb0',.86,300,1.7,.2),('umb2',-.8,270,1.6,.5),('castleS',.55,270,1.5,.3)],back=(PALMS,20,(1.3,1.9)),small=(['shell','starfish','tuft0','rock1','rock0'],34,(.9,1.4))),
+ dict(g=('#2f6a2c','#4f8f3a','#1f4f22'),path='#8a6440',sky=('#f0a35c','#ffe9bd'),hill=60,hero=[('VOLCANO',.36,1250,1,0),('brachio',-.55,520,2.5,.15),('trex',.72,380,2.2,3.5),('stego',-.75,300,1.6,.3),('nest',.5,270,1.7,0)],back=(JUN+['palm3','palm2'],70,(1.3,2.1)),small=(['fern0','fern1','jbush0','jbush1','rock1'],70,(1,1.7))),
+ dict(g=('#dfb164','#f0d08d','#c8934a'),path='#f6e6bd',sky=('#4fb0dd','#fdf0cf'),hill=36,hero=[('pyr',.3,1000,3.6,.35),('pyr2',-.42,1100,3.4,.5),('sphinx',-.74,480,2.0,-.5),('obelisk',.9,430,2.0,.4),('camel',.62,330,1.9,2.8),('camel',.36,390,1.8,3.0),('temple',.8,700,2.0,-.3)],back=(['palm0','palm1'],12,(1.3,1.8)),small=(['cactus0','sandrock0','sandrock1','sandrock2','dry0'],30,(.9,1.6))),
+ dict(g=('#77718c','#9b95ae','#565070'),path='#c9c2dd',sky=('#0c0a26','#3b2d78'),hill=34,stars=1,hero=[('rocket',.42,520,2.7,.2),('dome',-.72,460,2.0,.2),('ufo',-.3,620,2.4,0),('rover',.74,300,1.7,.5),('astro',.5,270,1.7,.2),('dish',.9,430,2.1,-.4),('dome2',-.45,640,2.0,0),('flag',-.86,250,1.5,0)],back=(['moonrock1','moonrock3','crys0','crys1'],26,(1.5,2.8)),small=(['moonrock0','moonrock1','moonrock2','crys0'],40,(.7,1.5))),
+ dict(g=('#eaf2f9','#fbfdff','#c9dcec'),path='#bcd3e8',sky=('#5c9fe0','#e4f3fd'),hill=50,hero=[('PEAKS',.1,1500,1,0),('cabin',.62,460,2.3,-.35),('igloo',-.72,380,2.1,.3),('snowman',.86,290,1.9,-.2),('snowman',-.5,560,1.8,.2)],back=(FIRS,64,(1.4,2.2)),small=(['snowrock0','snowrock1','snowrock2','sfir0'],24,(.6,1.1))),
+ dict(g=('#e2c78e','#f1dcab','#cdab6e'),path='#b98c55',sky=('#43b3e6','#dff5fb'),hill=8,sea=520,hero=[('galleon',.36,950,3.6,.2),('skull',-.6,520,2.4,.25),('chest',.66,290,2.0,-.35),('barrel',.84,270,1.9,0),('barrel',.92,290,1.9,0),('wreck',-.86,340,1.6,.5),('xmark',-.45,270,1.6,.2),('rowboat',.85,480,1.8,.6)],back=(PALMS,24,(1.4,2.1)),small=(['tuft0','bush1','rock0','rock1','shell'],34,(.9,1.4))),
+ dict(g=('#578c3b','#85b657','#3f7030'),path='#a8a298',sky=('#7d8fe0','#f6dcef'),hill=70,hero=[('castle',.34,800,3.4,-.12),('dragon',-.7,430,2.2,-.7),('cottage',.86,430,2.1,-.4),('tent',.6,350,1.7,0),('tent',-.42,560,1.8,0),('cottage',-.88,620,2.0,.4)],back=(TREES+['fir0','fir1'],50,(1.2,1.9)),small=(['flow1','flow2','bush0','bush1','tuft1','rock1'],50,(.9,1.4))),
+ dict(g=('#cf9a48','#e6bf6e','#a87632'),path='#b9733f',sky=('#f59a45','#ffe9b5'),hill=26,hero=[('elephant',-.64,400,2.3,.15),('giraffe',.56,460,2.4,3.3),('giraffe',.8,560,2.2,2.9),('acacia0',-.3,800,3.4,0),('zebra',.3,480,1.9,.2),('zebra',.84,310,1.7,2.9),('lion',-.86,270,1.6,.3),('rhut',.1,900,2.6,0),('jeep',.5,300,1.5,2.7)],back=(['acacia0','acacia1'],18,(1.3,2.1)),small=(['dry0','dry1','dry2','dry0','redrock1'],110,(1,1.8))),
+ dict(g=('#8f979f','#aab1b7','#757d87'),path='#4c5159',sky=('#5b86cf','#e2eefb'),hill=0,tiles=1,hero=[('robot',.6,420,2.5,-.2),('hover',-.66,300,1.8,.4),('cog',.86,310,1.8,-.2),('dome',-.82,520,2.0,0),('balloon',-.4,700,2.7,0),('sky0',.34,760,2.8,.1),('sky1',-.62,820,2.9,-.1),('sky4',.82,740,2.8,0),('sky2',.1,900,2.9,.1),('sky1',.95,900,2.8,.1),('sky0',-.95,880,2.7,.1),('sky3',-.2,980,3.2,0)],back=(['sky0','sky1','sky2','sky3','sky4'],34,(2.2,3.2)),small=(['lamp','tree0','bush0','lamp'],26,(.9,1.3)))]
+def noise2(x,y,seed,o=4):
+    q=np.random.RandomState(seed);a=q.rand(64,64);r=0;amp=1;t=0
+    for i in range(o):r=r+amp*map_coordinates(a,[np.asarray(y)*2**i+i*7.3,np.asarray(x)*2**i+i*3.1],order=3,mode='grid-wrap');t+=amp;amp*=.5
+    return r/t*2-1
+def scene(k):
+    bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;env=dict(bpy=bpy,bmesh=bmesh,np=np,math=math,hx=hx,M=M,TOP=34.,sc=sc);exec(src,env);mesh,nodes=env['mesh'],env['nodes'];d=L[k];rs=np.random.RandomState(k*17+3);tan=(W/2)/F
+    import mathutils
+    pathx=lambda y:(28 if WIDE else 8)+math.sin(1)*0+(np.sin(y/210+k)*.09+.02)*y*(1 if WIDE else .5)
+    def z(x,y):
+        h=d['hill']*ss(420,1500,y)*(.55+.9*noise2(np.asarray(x)/520+k,np.asarray(y)/520,k+1))+3.2*noise2(np.asarray(x)/60,np.asarray(y)/60,k+2)*(0 if d.get('tiles') else 1)
+        if 'sea' in d:h=h-ss(d['sea']-90,d['sea']+90,y+18*noise2(np.asarray(x)/120,np.asarray(y)/120,9))*26
+        return h
+    ys=np.r_[np.linspace(20,700,190),np.linspace(706,3600,150)];us=np.linspace(-1.5,1.5,260);Y,U=np.meshgrid(ys,us,indexing='ij');X=U*(Y*tan+60);Z=z(X,Y);n=Y.shape
+    ph=ss(26,17,np.abs(X-pathx(Y)+6*noise2(X/40,Y/40,5))) if not d.get('nopath') else X*0
+    if 'sea' in d:ph=ph*ss(d['sea']-110,d['sea']-190,Y)
+    V=np.stack([X,Y,Z-1.2*ph],-1).reshape(-1,3);i=np.arange(n[0]*n[1]).reshape(n);Fc=np.stack([i[:-1,:-1],i[:-1,1:],i[1:,1:],i[1:,:-1]],-1).reshape(-1,4)
+    me=bpy.data.meshes.new('g');me.from_pydata(V.tolist(),[],Fc.tolist());me.polygons.foreach_set('use_smooth',[True]*len(me.polygons));at=me.attributes.new('path','FLOAT','POINT');at.data.foreach_set('value',ph.ravel().astype(np.float32))
+    m,t,b=nodes('ground');lin=lambda h:tuple(hx(h)**2.2)+(1,);b.inputs['Roughness'].default_value=.95;b.inputs['Specular IOR Level'].default_value=.12;ge=t.nodes.new('ShaderNodeNewGeometry')
+    def nz(s,det=5):q=t.nodes.new('ShaderNodeTexNoise');q.inputs['Scale'].default_value=s;q.inputs['Detail'].default_value=det;t.links.new(ge.outputs['Position'],q.inputs['Vector']);return q.outputs[0]
+    rp=t.nodes.new('ShaderNodeValToRGB');E=rp.color_ramp.elements;E[0].position=.32;E[0].color=lin(d['g'][2]);E[1].position=.68;E[1].color=lin(d['g'][1]);e=E.new(.5);e.color=lin(d['g'][0]);t.links.new(nz(.035,8),rp.inputs[0])
+    mx=t.nodes.new('ShaderNodeMix');mx.data_type='RGBA';a=t.nodes.new('ShaderNodeAttribute');a.attribute_name='path';t.links.new(a.outputs['Fac'],mx.inputs['Factor']);r2=t.nodes.new('ShaderNodeValToRGB');r2.color_ramp.elements[0].position=.3;r2.color_ramp.elements[1].position=.7;r2.color_ramp.elements[0].color=tuple((hx(d['path'])*.84)**2.2)+(1,);r2.color_ramp.elements[1].color=lin(d['path']);t.links.new(nz(.12),r2.inputs[0]);t.links.new(rp.outputs[0],mx.inputs['A']);t.links.new(r2.outputs[0],mx.inputs['B']);col=mx.outputs['Result']
+    if d.get('tiles'):
+        br=t.nodes.new('ShaderNodeTexBrick');br.offset=0;br.inputs['Scale'].default_value=1;br.inputs['Brick Width'].default_value=44;br.inputs['Row Height'].default_value=44;br.inputs['Mortar Size'].default_value=.7;br.inputs['Color1'].default_value=br.inputs['Color2'].default_value=(1,1,1,1);br.inputs['Mortar'].default_value=(.45,.47,.52,1);t.links.new(ge.outputs['Position'],br.inputs['Vector']);mu=t.nodes.new('ShaderNodeMix');mu.data_type='RGBA';mu.blend_type='MULTIPLY';mu.inputs['Factor'].default_value=1;t.links.new(col,mu.inputs['A']);t.links.new(br.outputs[0],mu.inputs['B']);col=mu.outputs['Result']
+    t.links.new(col,b.inputs['Base Color']);bu=t.nodes.new('ShaderNodeBump');bu.inputs['Strength'].default_value=.1 if d.get('tiles') else .45;bu.inputs['Distance'].default_value=2;t.links.new(nz(.3),bu.inputs['Height']);t.links.new(bu.outputs[0],b.inputs['Normal']);me.materials.append(m);sc.collection.objects.link(bpy.data.objects.new('g',me))
+    def add(nm,x,y,s,a=0,zz=None):o=bpy.data.objects.new(nm,mesh(nm));o.location=(x,y,float(z(np.array([x]),np.array([y]))[0]) if zz is None else zz);o.scale=(s,)*3;o.rotation_euler=(0,0,a);sc.collection.objects.link(o)
+    if 'sea' in d:
+        s_=bpy.data.meshes.new('sea');s_.from_pydata([(-4000,300,-9),(4000,300,-9),(9000,9000,-9),(-9000,9000,-9)],[],[(0,1,2,3)]);m,t,b=nodes('sea');b.inputs['Roughness'].default_value=.18;g_=t.nodes.new('ShaderNodeNewGeometry');sp=t.nodes.new('ShaderNodeSeparateXYZ');t.links.new(g_.outputs['Position'],sp.inputs[0]);mr=t.nodes.new('ShaderNodeMapRange');mr.inputs['From Min'].default_value=d['sea']-20;mr.inputs['From Max'].default_value=d['sea']+700;t.links.new(sp.outputs[1],mr.inputs['Value']);rr=t.nodes.new('ShaderNodeValToRGB');E=rr.color_ramp.elements;E[0].color=lin('#8fe3dd');E[1].color=lin('#1f85b2');q=E.new(.3);q.color=lin('#3bb6cd');t.links.new(mr.outputs[0],rr.inputs[0]);t.links.new(rr.outputs[0],b.inputs['Base Color']);w_=t.nodes.new('ShaderNodeTexNoise');w_.inputs['Scale'].default_value=.05;w_.inputs['Detail'].default_value=5;t.links.new(g_.outputs['Position'],w_.inputs['Vector']);bu=t.nodes.new('ShaderNodeBump');bu.inputs['Strength'].default_value=.35;bu.inputs['Distance'].default_value=4;t.links.new(w_.outputs[0],bu.inputs['Height']);t.links.new(bu.outputs[0],b.inputs['Normal']);s_.materials.append(m);sc.collection.objects.link(bpy.data.objects.new('sea',s_))
+    def heap(kind,cx,cy):                               # mountains on the skyline
+        g=np.linspace(-1,1,170);A,B=np.meshgrid(g,g);R0=560 if kind=='VOLCANO' else 1300;x=cx+A*R0;y=cy+B*R0*.6;zz=np.zeros_like(x)
+        for px,h,w in([(0,330,1.)] if kind=='VOLCANO' else [(-.62,400,.42),(-.18,560,.5),(.3,470,.45),(.7,360,.36)]):
+            r=np.hypot((A-px)/w,B)*(1+.18*noise2(A*3+px,B*3,3));q=np.clip(1-r,0,1);rg=1-np.abs(noise2(A*5+px,B*5,8,5))*1.7;zz=np.maximum(zz,h*(q**1.15)*(.7+.42*rg) if kind!='VOLCANO' else 360*q**1.5*(.93+.1*rg))
+        if kind=='VOLCANO':rim=262;zz=np.where(zz>rim,rim-(zz-rim)*.9,zz)
+        me=bpy.data.meshes.new(kind);i=np.arange(170*170).reshape(170,170);me.from_pydata(np.stack([x,y,zz-12],-1).reshape(-1,3).tolist(),[],np.stack([i[:-1,:-1],i[:-1,1:],i[1:,1:],i[1:,:-1]],-1).reshape(-1,4).tolist());me.polygons.foreach_set('use_smooth',[True]*len(me.polygons))
+        m,t,b=nodes(kind);b.inputs['Roughness'].default_value=.95;ca=me.color_attributes.new('c','FLOAT_COLOR','POINT');gy,gx=np.gradient(zz);sl=np.hypot(gx/(R0*2/170),gy/(R0*1.2/170));nn=noise2(A*14,B*14,4)
+        if kind=='VOLCANO':c=np.where((nn>0)[...,None],hx('#6d564a'),hx('#544138'))+nn[...,None]*.08;rr=np.hypot(A,B);lv=ss(.034,.018,np.abs(A+.02-.05*np.sin(B*15)*(-B)*2.2))*(B<0)*(rr<.72)+ss(.026,.014,np.abs(A-.36*(-B)-.03*np.sin(B*19)))*(B<0)*(rr<.5);lv=np.clip(np.maximum(lv,(rr<.2)*1.),0,1)[...,None];c=c*(1-lv)+hx('#ff7a1a')*lv
+        else:sn=ss(1.25,.7,sl-nn*.5-zz/900)[...,None];c=sn*hx('#f7fbff')+(1-sn)*(hx('#7d8a9c')+nn[...,None]*.12);lv=np.zeros((*zz.shape,1))
+        ca.data.foreach_set('color',np.concatenate([np.clip(c,0,1)**2.2,np.ones((*zz.shape,1))],-1).ravel().astype(np.float32));a=t.nodes.new('ShaderNodeVertexColor');a.layer_name='c';t.links.new(a.outputs[0],b.inputs['Base Color']);
+        if kind=='VOLCANO':le=me.attributes.new('lv','FLOAT','POINT');le.data.foreach_set('value',lv.ravel().astype(np.float32));q=t.nodes.new('ShaderNodeAttribute');q.attribute_name='lv';b.inputs['Emission Color'].default_value=(1,.25,.03,1);t.links.new(q.outputs['Fac'],b.inputs['Emission Strength'])
+        me.materials.append(m);sc.collection.objects.link(bpy.data.objects.new(kind,me))
+    spots=[]
+    for nm,u,y,s,a in d['hero']:
+        if not WIDE and nm not in('VOLCANO','PEAKS'):
+            if y>=400:y,s,u=y*1.55,s*1.35,u*.95
+            else:y,u=y*.62+20,u*.86
+            if y<400:s*=.62
+        x=u*y*tan
+        if nm in('VOLCANO','PEAKS'):heap(nm,x,y);continue
+        r=22*s;sea='sea' in d and y>d['sea'];spots.append((x,y,r));add(nm,x,y,s,a,-9 if sea else None)
+    def scat(names,n,sz,y0,y1,pad):
+        for _ in range(n*8):
+            if n<=0:break
+            y=y0+(y1-y0)*rs.rand()**1.2;x=(rs.rand()*2-1)*1.1*y*tan;s=sz[0]+rs.rand()*(sz[1]-sz[0])
+            if 'sea' in d and y>d['sea']-110 or abs(x-pathx(y))<30+pad or any(math.hypot(x-a,(y-b)*.8)<c*.8+pad for a,b,c in spots) or any(y<b and abs(x-a)<c*1.1 and b-y<190 for a,b,c in spots) and pad>6:continue
+            spots.append((x,y,pad));add(names[rs.randint(len(names))],x,y,s,rs.rand()*6.28);n-=1
+    nm,n,sz=d['back'];scat(nm,n,sz,520,1500 if 'sea' not in d else d['sea']-100,12)
+    if 'sea' in d:scat(nm,n//2,sz,330,d['sea']-110,12)
+    nm,n,sz=d['small'];scat(nm,n,sz,170 if WIDE else 90,620,5)
+    w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;bg=w.node_tree.nodes['Background'];bg.inputs[0].default_value=(.36,.34,.72,1) if d.get('stars') else (.56,.7,1,1);bg.inputs[1].default_value=.75
+    l=bpy.data.lights.new('sun','SUN');l.energy=3.3;l.angle=.05;l.color=(1,.93,.8);o=bpy.data.objects.new('sun',l);o.rotation_euler=mathutils.Vector((.6,.55,-.75)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o)
+    c=bpy.data.cameras.new('c');c.sensor_fit='HORIZONTAL';c.sensor_width=36;c.lens=36*F/W;c.shift_y=-(.5-HOR)*H/W;c.clip_end=20000;o=bpy.data.objects.new('c',c);o.location=(0,0,CAM);o.rotation_euler=(math.pi/2,0,0);sc.collection.objects.link(o);sc.camera=o
+    sc.render.engine='CYCLES';cy=sc.cycles;cy.samples=SPP;cy.use_denoising=True;cy.denoiser='OPENIMAGEDENOISE';cy.max_bounces=3;cy.diffuse_bounces=1;cy.glossy_bounces=1;cy.use_adaptive_sampling=True;cy.adaptive_threshold=.05
+    sc.render.film_transparent=True;sc.render.resolution_x=round(W*SC);sc.render.resolution_y=round(H*SC);sc.view_settings.view_transform='Standard';sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGBA';f=f'{OUT}/{lay}{k}.png';sc.render.filepath=f;bpy.ops.render.render(write_still=True)
+    # the sky goes in behind
+    im=np.asarray(Image.open(f)).astype(float)/255;h,w=im.shape[:2];yy,xx=np.mgrid[0:h,0:w];v=np.clip(yy/(h*HOR),0,1)[...,None]**1.1;sky=hx(d['sky'][0])*(1-v)+hx(d['sky'][1])*v
+    if d.get('stars'):
+        q=np.random.RandomState(2)
+        st=np.zeros((h,w))
+        for _ in range(420):st[int(q.rand()*h*HOR*1.1),int(q.rand()*w)]=q.rand()**2+.25
+        st=np.clip(gaussian_filter(st,.75*SC)*6*SC,0,1);sky=sky+st[...,None]
+        for cx,cy_,r,c1,c2,ring in((.2,.13,.055,'#f0a45c','#b3582e',1),(.83,.09,.03,'#7fc0e8','#3a6fb0',0)):
+            R_=r*w*(1 if WIDE else 1.3);dx,dy=(xx-cx*w)/R_,(yy-cy_*h*(1 if WIDE else .6))/R_;rr=np.hypot(dx,dy);sh=np.clip(.95-.6*(dx*.6+dy*.5),.25,1.15);bn=.5+.5*np.sin(dy*13+np.sin(dx*4)*.6);pc=(hx(c1)*bn[...,None]+hx(c2)*(1-bn[...,None]))*sh[...,None];a=np.clip((1-rr)*R_/1.4,0,1)[...,None]
+            if ring:e=np.hypot(dx*.98+dy*.25,(dy-dx*.28)*3.6);ra=(ss(1.3,1.36,e)*ss(2.05,1.98,e))[...,None]*.85;rc=hx('#f3dcae')*(.75+.25*np.sin(e*22))[...,None];bk=(dy-dx*.28<0)[...,None];sky=sky*(1-ra*bk)+rc*ra*bk
+            sky=sky*(1-a)+pc*a
+            if ring:sky=sky*(1-ra*~bk)+rc*ra*~bk
+    else:
+        cl=noise2(xx/w*3.2*(1 if WIDE else .55)+k,yy/w*9*(1 if WIDE else .55),20+k,6);cl=(ss(.02,.42,cl)*ss(1.0,.55,yy/(h*HOR)+.0)*.8)[...,None];sky=sky*(1-cl)+np.array([1,1,1])*cl
+    a=im[...,3:];r=im[...,:3]*a+np.clip(sky,0,1)*(1-a);far=(ss(HOR+.16,HOR,yy/h)*a[...,0]*(.0 if d.get('stars') else .34))[...,None];r=r*(1-far)+hx(d['sky'][1])*far;Image.fromarray((np.clip(r,0,1)*255).astype(np.uint8)).save(f);print('done',k,round(time.time()-T0),flush=True)
+for k in which:scene(k)

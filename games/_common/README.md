@@ -4,7 +4,7 @@ A short routine, learnt from Kriss Kross, Space Explorer and Number Town and the
 
 ## 0. The copy (P69, P87)
 
-claude.ai's Export now gives a ZIP (no HTML). Unzip it in a new folder. Her `index.html` becomes `games/<id>/original.html`; any other files (a game of several files, like Fairy village) go beside it with their own names and folders, all byte for byte. Record her version (the `v=` in the viewer's frame address) in `games.json`'s `source`.
+Rob makes the copy (since 2026-12-23 the app's browser pane doesn't let Claude click on claude.ai): title menu, Duplicate, then on the copy title menu, Export, into Downloads; Claude picks it up from there. claude.ai's Export now gives a ZIP (no HTML). Unzip it in a new folder. Her `index.html` becomes `games/<id>/original.html`; any other files (a game of several files, like Fairy village) go beside it with their own names and folders, all byte for byte. Record her version (the `v=` in the viewer's frame address) in `games.json`'s `source`.
 
 ## 1. Scan (a minute)
 

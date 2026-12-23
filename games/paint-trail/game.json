@@ -1,0 +1,7 @@
+{
+  "title": "Paint Trail",
+  "colour": "#B03FA6",
+  "icon": "icon.svg",
+  "page": "original.html",
+  "adapter": "adapter.js"
+}
