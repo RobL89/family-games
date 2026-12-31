@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Body Explorer</title>
+<meta name="claude:search" content="Body Explorer is a 3D human body that children aged about 6 to 7 can turn, zoom and tap. It has a female and a male body and nine layers: skin, muscles, bones, organs, heart and blood, lungs, digestion, brain and nerves, and the senses. Every part has a short text that can be read aloud. Short animations with captions, close-up pictures and sounds show how the body works: heartbeat, breathing, talking, hiccups, swallowing, digestion, a rumbling tummy, how wee is made, hot and cold skin, muscles, joints, reflexes, seeing, hearing, smelling, tasting and getting dizzy.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+BODY EXPLORER - notes for anyone editing this app
+What it is: a 3D human body that children can turn, zoom and pan, switching between nine layers:
+Skin, Muscles, Bones, Organs, Heart & blood, Lungs, Digestion, Brain & nerves, Senses.
+Who it's for: children aged about 6-7, with a grown-up nearby. Works on phone, tablet, computer.
+Learning goals: name the main body parts, know what each one does, see how breathing, blood flow,
+digestion, muscles, joints and nerve messages work, how wee is made, and how the senses reach the brain.
+Look and tone: calm, friendly, textbook-style anatomy (like an anatomy atlas), never gory.
+Textbook colours (red arteries, blue veins, ivory bones, pink lungs). No blood, wounds or cuts.
+Light skin tone only (skin colour picker removed by request). Both bodies wear simple underwear on
+the Skin layer and the faint body outline on inner layers includes it.
+
+Files (new models and corrected texts put in on 31 December 2026):
+- index.html      this page: title, buttons, About panel
+- v2/style.css    layout and colours, light and dark
+- v2/words.js     ALL the words. Change a name, text or fact here. The old wording is listed at its end
+- v2/look.js      materials, light and movement of the 3D models
+- v2/moves.js     joints, and the ways of the nerve messages and of the air, for the Play button
+- v2/labels.js    where each label points
+- v2/unpack.js    reads the packed model files
+- v2/app.js       everything else: loading, layers, tapping, labels, Play
+- v2/stories/     the newer animations, one file each: its steps, captions, small pictures and sounds
+- v2/story.js     the machine that plays them, explained at its top
+- v2/models/      the 3D models as text files, f- for the female and m- for the male body. Each layer loads when first needed
+- data/m-bones.wasm  STILL USED: the scanned bones of the male body. The other data files belong to the first
+  version of the app and are not used any more
+
+How it works:
+- Tap a part: name, short child-level description, "Did you know?" fact, Read to me button.
+- Labels toggle; Play runs a layer's animation with captions. A layer with several opens a small menu.
+- A link can open a layer directly: #lungs-m-play or #bones-f-labels (layer, f or m, play, labels), and
+  start one of the newer animations: #nerves-f-play-ouch
+- Models: most parts were sculpted for this app, using measurements of two scanned bodies: BodyParts3D
+  (male) and Human Reference Atlas (female). The male bones below the skull are BodyParts3D scans, except
+  ribs, rib cartilage and breastbone. Credits (CC BY 4.0) are shown in the About panel and must stay.
+Design decisions not to change:
+- Descriptions short, plain, for 6-7 year olds; one fact per part. Reproductive organs are
+  described simply and factually (where babies grow, where wee comes out).
+- Veins blue, arteries red; text says real blood is always red.
+- Labels only for the current layer. Internal organs only; no external genital detail shown.
+Ideas not built yet: endocrine and lymph layers, child-sized body. A quiz ("find the femur") was an
+early idea too. Short animations with details were preferred to it.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="v2/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="stage" tabindex="0" aria-label="3D model of the human body. Drag or use the arrow keys to turn, pinch, scroll or press plus and minus to zoom."></canvas>
+  <div id="labels"><svg id="lines" aria-hidden="true"></svg></div>
+
+  <header class="top">
+    <div class="brand"><h1>Body Explorer</h1><small>Turn, zoom and tap to explore</small></div>
+    <div class="seg" role="group" aria-label="Body">
+      <button id="sexF" aria-pressed="true">Female</button>
+      <button id="sexM" aria-pressed="false">Male</button>
+    </div>
+  </header>
+
+  <nav class="rail" id="rail" aria-label="Layers"></nav>
+
+  <div class="tools">
+    <button class="tool" id="btnLabels" aria-pressed="false" aria-label="Labels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.4"/></svg><span>Labels</span></button>
+    <div class="pair">
+      <button class="tool" id="btnSound" aria-pressed="true" aria-label="Sound" title="Sound on or off" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="soundWaves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path id="soundOff" d="M17 9.5l5 5M22 9.5l-5 5" style="display:none"/></svg></button>
+      <button class="tool" id="btnPlay" aria-pressed="false" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path id="playIcon" d="M7 4l13 8-13 8z"/></svg><span id="playText">Play</span></button>
+    </div>
+    <button class="tool" id="btnReset" aria-label="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg><span>Reset view</span></button>
+  </div>
+
+  <div class="menu" id="playMenu" role="menu" aria-label="Animations" hidden></div>
+
+  <div class="caption" id="caption" aria-live="polite" hidden></div>
+
+  <div class="inset" id="inset" hidden>
+    <h3><button id="btnBigger" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="biggerIcon" d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg><span id="insetTitle">Zoom in</span></button></h3>
+    <canvas id="insetCanvas" width="580" height="330" aria-hidden="true"></canvas>
+    <p id="insetText"></p>
+  </div>
+
+  <section class="card" id="card" aria-live="polite">
+    <button class="close" id="cardClose" aria-label="Close" hidden>×</button>
+    <div class="kicker" id="cardKicker">Skin</div>
+    <h2 id="cardTitle">Body Explorer</h2>
+    <p id="cardText"></p>
+    <div class="fact" id="cardFact" hidden></div>
+    <div class="row">
+      <button class="chip" id="btnSpeak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>Read to me</button>
+      <button class="chip" id="btnZoom" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg>Zoom in</button>
+    </div>
+  </section>
+
+  <div class="hint" id="hint">Drag to turn · Pinch or scroll to zoom · Tap a part</div>
+  <button class="about" id="btnAbout" aria-expanded="false" aria-controls="aboutBox">About the 3D models</button>
+  <div class="aboutbox" id="aboutBox" hidden>
+    <h3>Where the 3D bodies come from</h3>
+    <p>Most parts were sculpted for this app by AI (Claude) in December 2026, using measurements of two scanned bodies. They were checked, also by AI, against anatomy books and health websites. No doctor has looked at them. They are for learning, not for medical use.</p>
+    <p>Male body: his bones below the skull, except the ribs, rib cartilage and breastbone, are scans from <a href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. They were simplified and coloured, and the kneecaps were moved up about 1 cm. His other parts were made to fit the same body.</p>
+    <p>Female body: shaped with measurements from the 3D Reference Organ Set for Female, <a href="https://humanatlas.io/" target="_blank" rel="noopener">Human Reference Atlas</a> (HuBMAP), by Kristen Browne and Heidi Schlehlein, built on the Visible Human Project of the U.S. National Library of Medicine. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
+    <p>Made simpler on purpose: small nerves and blood tubes are drawn thicker than they really are, the tiniest ones are left out, and the airway tree stops long before the real one does. The animations show only the main steps. Many are slowed down so that you can follow them. Their sounds are made by the computer, not recorded.</p>
+  </div>
+  <div class="loading" id="loading"><div><span class="spin"></span><span id="loadText">Loading the body…</span><span class="bar"><i id="loadBar"></i></span></div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
+<script src="v2/words.js"></script>
+<script src="v2/moves.js"></script>
+<script src="v2/labels.js"></script>
+<script src="v2/look.js"></script>
+<script src="v2/unpack.js"></script>
+<script src="v2/story.js"></script>
+<!-- the animations, one file each: put a new one here -->
+<script src="v2/stories/lib-sidehead.js"></script>
+<script src="v2/stories/senses.js"></script>
+<script src="v2/stories/hear.js"></script>
+<script src="v2/stories/see.js"></script>
+<script src="v2/stories/smelltaste.js"></script>
+<script src="v2/stories/dizzy.js"></script>
+<script src="v2/stories/hotcold.js"></script>
+<script src="v2/stories/wee.js"></script>
+<script src="v2/stories/heartbeat.js"></script>
+<script src="v2/stories/talk.js"></script>
+<script src="v2/stories/hiccups.js"></script>
+<script src="v2/stories/swallow.js"></script>
+<script src="v2/stories/rumble.js"></script>
+<script src="v2/stories/ouch.js"></script>
+<script src="v2/app.js"></script>
+</body>
+</html>

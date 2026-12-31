@@ -1,0 +1,172 @@
+/* BODY EXPLORER: layout and colours. Full-screen 3D stage, floating panels on top (layers left, tools right, info card bottom right). */
+:root {
+  --bg: #e7edf2; --bg2: #f7fafc; --panel: #ffffff; --ink: #1b2833; --muted: #536472; --line: #c7d3dd;
+  --accent: #0e7c86; --accent-ink: #ffffff; --glow: #ffcb47; --shadow: 0 6px 24px rgba(27, 40, 51, .12);
+  --display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --left: max(16px, env(safe-area-inset-left, 0px)); --right: max(16px, env(safe-area-inset-right, 0px));
+  color-scheme: light; box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e161d; --bg2: #1b2a36; --panel: #15212b; --ink: #e7eef4; --muted: #9db0bf; --line: #2b3c4a;
+    --accent: #3cb8c3; --accent-ink: #06262a; --shadow: 0 6px 24px rgba(0, 0, 0, .4); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e161d; --bg2: #1b2a36; --panel: #15212b; --ink: #e7eef4; --muted: #9db0bf; --line: #2b3c4a;
+  --accent: #3cb8c3; --accent-ink: #06262a; --shadow: 0 6px 24px rgba(0, 0, 0, .4); color-scheme: dark;
+}
+html { height: 100%; }
+body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 var(--body); overflow: hidden; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+#app { position: relative; height: 100%; overflow: hidden; background: radial-gradient(ellipse 70% 60% at 50% 42%, var(--bg2), var(--bg)); }
+#stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#stage.keys { box-shadow: inset 0 0 0 3px var(--glow); }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+
+/* title and body switch */
+.top { position: absolute; top: 12px; left: var(--left); right: var(--right); display: flex; align-items: center; gap: 12px; pointer-events: none; z-index: 3; }
+.top > * { pointer-events: auto; }
+.brand { display: flex; flex-direction: column; line-height: 1; }
+h1 { font-family: var(--display); font-weight: 800; font-size: 30px; margin: 0; letter-spacing: .2px; text-wrap: balance; }
+.brand small { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.seg { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px; box-shadow: var(--shadow); }
+.seg button { border: 0; background: transparent; border-radius: 999px; min-height: 44px; padding: 0 16px; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+/* layers */
+.rail { position: absolute; left: var(--left); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 2; }
+.layer { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 2px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 14px 4px 4px; box-shadow: var(--shadow); text-align: left; min-width: 0; }
+.layer .sw { width: 32px; height: 32px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .5); }
+.layer b { display: block; font-family: var(--display); font-weight: 700; font-size: 16px; line-height: 1.05; }
+.layer i { display: block; font-style: normal; font-size: 13px; line-height: 1.15; color: var(--muted); }
+.layer[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: turn .8s linear infinite; flex: none; }
+.layer .spin { position: absolute; left: 1px; top: calc(50% - 19px); width: 38px; height: 38px; border-width: 3px; }
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* tools */
+.tools { position: absolute; right: var(--right); top: 64px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; z-index: 2; }
+.tool { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; border: 2px solid var(--line); background: var(--panel); border-radius: 999px; padding: 0 14px; font-family: var(--display); font-weight: 700; font-size: 16px; box-shadow: var(--shadow); }
+.tool svg { width: 20px; height: 20px; flex: none; }
+.pair { display: flex; gap: 8px; } /* the sound button stands beside Play, on a phone below it */
+#btnSound { padding: 0; }
+#btnSound[aria-pressed="false"] { color: var(--muted); }
+.tool[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* the list of animations under Play */
+.menu { position: absolute; z-index: 7; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(300px, calc(100% - 24px)); padding: 6px; background: var(--panel); border: 2px solid var(--accent); border-radius: 18px; box-shadow: var(--shadow); overflow-y: auto; }
+.pick { display: flex; align-items: center; gap: 10px; flex: none; min-height: 44px; border: 0; border-radius: 13px; background: transparent; padding: 6px 16px 6px 10px; font-family: var(--display); font-weight: 700; font-size: 17px; line-height: 1.15; text-align: left; }
+.pick:hover, .pick:focus-visible { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.pick svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
+
+/* what happens while Play is on */
+.caption { position: absolute; left: 50%; top: 66px; transform: translateX(-50%); max-width: min(480px, calc(100% - 32px)); background: var(--panel); border: 2px solid var(--glow); border-radius: 16px; padding: 10px 16px; font-family: var(--display); font-weight: 700; font-size: clamp(19px, 1.2vw + 9px, 32px); line-height: 1.2; text-align: center; text-wrap: balance; box-shadow: var(--shadow); z-index: 3; }
+/* the "Zoom in" picture: app.js makes it as big as the screen allows (picSize), --z is how much its words grow with it */
+.inset { position: absolute; right: var(--right); top: 232px; width: 290px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 8px; box-shadow: var(--shadow); z-index: 3; cursor: zoom-in; }
+.inset.big { cursor: zoom-out; }
+.inset h3 { margin: 0 0 4px; font-family: var(--display); font-size: calc(16px * var(--z, 1)); line-height: 1.2; }
+.inset h3 button { display: flex; align-items: flex-start; gap: .4em; width: 100%; padding: 0; border: 0; background: transparent; font-weight: 700; line-height: inherit; text-align: left; cursor: inherit; }
+.inset h3 svg { width: 1em; height: 1em; margin-top: .1em; flex: none; color: var(--accent); }
+.inset canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
+.inset p { margin: 6px 2px 0; font-size: calc(13px * var(--z, 1)); color: var(--muted); line-height: 1.35; }
+.pictured .card:not(.part) { display: none; } /* the picture takes the place of the card, until a part is tapped */
+
+/* info card */
+.card { position: absolute; right: var(--right); bottom: 16px; width: min(380px, calc(100% - 32px)); max-height: calc(100% - 90px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px 16px; box-shadow: var(--shadow); z-index: 4; }
+.card .kicker { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding-right: 44px; }
+.card h2 { font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.05; margin: 2px 40px 6px 0; text-wrap: balance; }
+.card p { margin: 0; font-size: 17px; line-height: 1.45; max-width: 60ch; }
+.card .fact { margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--glow) 22%, var(--panel)); font-size: 15px; }
+.card .fact b { font-family: var(--display); }
+.card .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.chip { border: 2px solid var(--line); background: transparent; border-radius: 999px; min-height: 44px; padding: 0 14px; font-family: var(--display); font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.chip svg { width: 18px; height: 18px; }
+.card .close { position: absolute; top: 4px; right: 4px; border: 0; background: transparent; width: 44px; height: 44px; border-radius: 50%; font-size: 24px; line-height: 1; color: var(--muted); }
+
+/* labels */
+#labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#labels svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#labels svg path { stroke: var(--muted); stroke-width: 1.2; fill: none; }
+#labels svg circle { fill: var(--ink); stroke: var(--panel); stroke-width: 1.5; }
+.lab { position: absolute; left: 0; top: 0; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font: 700 clamp(13px, .42vw + 8.3px, 17px)/1.385 var(--body); color: var(--ink); pointer-events: auto; cursor: pointer; transition: opacity .2s; }
+.lab.dim { opacity: .4; }
+.lab.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* loading, hint, about */
+.loading { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5; pointer-events: none; }
+.loading div { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; margin: 0 16px; padding: 14px 20px; box-shadow: var(--shadow); font-family: var(--display); font-weight: 700; font-size: 18px; line-height: 1.25; display: flex; gap: 12px; align-items: center; }
+.loading .spin { width: 20px; height: 20px; border-width: 3px; margin: 0; }
+.loading .bar { width: 120px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; flex: none; }
+.loading .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.loading.bad .spin, .loading.bad .bar { display: none; }
+.hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 4px 12px; border-radius: 999px; pointer-events: none; white-space: nowrap; transition: opacity 1s; }
+.labelled .hint, .playing .hint { display: none; } /* the labels and the caption need that place */
+.about { position: absolute; left: var(--left); bottom: 6px; z-index: 2; border: 0; background: transparent; color: var(--muted); font-size: 13px; text-decoration: underline; min-height: 44px; padding: 0 4px; }
+.aboutbox { position: absolute; left: var(--left); bottom: 52px; z-index: 6; width: min(440px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; font-size: 14px; line-height: 1.45; box-shadow: var(--shadow); }
+.aboutbox h3 { margin: 0 0 6px; font-family: var(--display); font-size: 17px; line-height: 1.2; }
+.aboutbox p { margin: 0 0 8px; }
+.aboutbox a { color: var(--accent); }
+
+
+/* phones */
+@media (max-width: 760px) and (min-height: 561px), (max-width: 559px) {
+  h1 { font-size: 24px; }
+  .brand small { display: none; }
+  .rail { top: auto; bottom: 10px; transform: none; left: 0; right: 0; flex-direction: row; overflow-x: auto; padding: 4px var(--left) 6px; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .layer { flex: none; padding-right: 12px; }
+  .layer i { display: none; }
+  .tools { top: 70px; right: 12px; }
+  .tool { padding: 0; }
+  .tool span { display: none; }
+  .pair { flex-direction: column-reverse; }
+  .caption { top: 70px; left: 16px; transform: none; max-width: calc(100% - 88px); font-size: 15px; padding: 8px 12px; text-align: left; }
+  .card { left: 12px; right: 12px; width: auto; bottom: 72px; max-height: 46%; padding: 10px 12px 12px; }
+  .card h2 { font-size: 21px; margin-bottom: 4px; }
+  .card p { font-size: 15px; line-height: 1.4; }
+  .card .fact { font-size: 14px; margin-top: 8px; }
+  .card .row { margin-top: 8px; }
+  /* while Play is on, the story is in the caption: the card steps aside until a part is tapped, and the small picture takes its place. With labels on, they need the space */
+  .playing .card:not(.part), .labelled .card:not(.part) { display: none; }
+  .inset { left: 12px; right: 12px; top: auto; bottom: 72px; width: auto; display: grid; grid-template-columns: clamp(184px, 46%, 330px) 1fr; column-gap: 12px; align-content: start; }
+  .inset.big { display: block; }
+  .inset.big canvas { max-width: 66vh; margin: 0 auto; }
+  .inset canvas { grid-row: 1 / 3; }
+  .inset:not(.big) h3 { grid-column: 2; font-size: 15px; }
+  .inset:not(.big) p { grid-column: 2; margin: 0; }
+  .hint { bottom: auto; top: 66px; }
+  .about { bottom: auto; top: 38px; left: calc(var(--left) - 4px); min-height: 32px; }
+  .aboutbox { bottom: auto; top: 70px; max-height: calc(100% - 150px); }
+}
+@media (max-width: 345px) { .inset p { display: none; } }
+@media (min-width: 761px) and (min-height: 561px) and (max-height: 1010px) { .tall .rail { top: 76px; transform: none; } }
+/* a phone on its side: everything that belongs to the text stands on the right */
+@media (min-width: 560px) and (max-height: 560px) {
+  .brand, .hint { display: none; }
+  .rail { top: 66px; bottom: 44px; transform: none; overflow-y: auto; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .layer { flex: none; }
+  .card, .caption, .inset { width: min(330px, 40%); }
+  .card { max-height: calc(100% - 24px); bottom: 12px; padding: 10px 12px 12px; }
+  .card h2 { font-size: 21px; margin-bottom: 4px; }
+  .card p { font-size: 15px; line-height: 1.4; }
+  .card .fact { font-size: 14px; margin-top: 8px; }
+  .card .row { margin-top: 8px; }
+  .playing .card:not(.part), .labelled .card:not(.part), .told .caption { display: none; } /* the space goes to the picture and the labels; the card of a part takes the place of the caption */
+  .tools { top: 12px; right: calc(var(--right) + min(330px, 40%) + 10px); }
+  .labelled:not(.playing):not(.told) .tools { right: var(--right); }
+  .tool { padding: 0; }
+  .tool span { display: none; }
+  .pair { flex-direction: column-reverse; }
+  .caption { left: auto; right: var(--right); top: 12px; transform: none; max-width: none; font-size: 15px; padding: 8px 12px; text-align: left; }
+  .inset { top: auto; bottom: 12px; cursor: default; }
+  .inset p, .inset h3 svg { display: none; }
+  .lab { padding: 0 8px; font-size: 13px; line-height: 16px; }
+  .aboutbox { bottom: 44px; max-height: calc(100% - 56px); }
+}
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.5s; } .hint, .lab { transition: none; } }

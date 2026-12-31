@@ -36,6 +36,9 @@ game, please:
      #startPick, #mapScreen, #landScreen, #landPic, #playScreen, #board, #pots, #end and #nextBtn.
      Its Print button works in the launcher through #printBtn and the page's variable DL, used as
      DL.save({ filename, data }); keep both, and jspdf.umd.min.js beside the page.
+   - Body Explorer: BX.sound with its on switch (v2/story.js); and, for its tests, sexF, sexM, rail
+     and its L_<layer> buttons, btnPlay, btnSpeak, btnSound, playMenu, caption, cardTitle, cardFact,
+     window.__be and the data-ready mark on the page's body.
 3. Keep sound and speech going through the browser's normal audio, so the launcher's sound-off
    switch still works.
 4. Don't use real family names in the game's text (the launcher's copy is public).

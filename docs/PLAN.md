@@ -96,7 +96,9 @@ Live: eight artifact games (the first three from stage 3, P68), each with its ow
 - **Fossil Hunters** (2026-11-28, P93): dig up bones at real fossil sites, rebuild the skeletons, name the animals, collect them in a Field Guide. Several files (pictures and three.js). Each child's explorer follows them between devices.
 - **Paint Trail** (2026-12-23, P94): colour by number and by sums, ten islands of ten pictures. Several files (its map and scenes). Each child's journey follows them between devices.
 
-Testing: Wrapper check, a launcher tool for trying the wrapper.
+Testing:
+- **Body Explorer** (taken 2026-12-31, P98): a 3D body to turn, zoom and tap, with nine layers and animations. Several files (its 3D models). It saves nothing.
+- **Wrapper check,** a launcher tool for trying the wrapper.
 
 Soon (P85): **Target number challenge**, Rob's wife's game in progress. A "Soon" tile says "Coming soon!" when tapped; its `source` in `games.json` is her link. Bubble pop and the four placeholders are hidden (status `hidden`, P65).
 

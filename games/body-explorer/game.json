@@ -1,0 +1,7 @@
+{
+  "title": "Body Explorer",
+  "colour": "#1F7A8C",
+  "icon": "icon.svg",
+  "page": "original.html",
+  "adapter": "adapter.js"
+}
