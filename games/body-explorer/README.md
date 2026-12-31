@@ -1,9 +1,9 @@
 # Body Explorer
 
-An artifact game: a 3D human body to turn, zoom and tap, for about 6 to 7. It has a female and a male body and nine layers (skin, muscles, bones, organs, heart and blood, lungs, digestion, brain and nerves, senses). Tapping a part gives its name, a short text and a "Did you know?" fact. Play runs a layer's animations, with captions and sounds, from the heartbeat to why you get dizzy. Where it came from (link, version, date taken) is its `source` in `games.json`: Rob's own copy, "Body Explorer 3D", which has the 12 newer animations. His wife's Body Explorer, which it grew from, had the same 3D models but not those animations when this was taken.
+An artifact game: a 3D human body to turn, zoom and tap, for about 6 to 7. It has a female and a male body and nine layers (skin, muscles, bones, organs, heart and blood, lungs, digestion, brain and nerves, senses). Tapping a part gives its name, a short text and a "Did you know?" fact. Play runs a layer's animations, with captions and sounds, from the heartbeat to why you get dizzy. Where it came from (link, version, date taken) is its `source` in `games.json`: Rob's wife's artifact.
 
 **Files:**
-- The game exactly as it was made, never edited: `original.html` (its `index.html`), `v2/` (code, words, animations and 3D models) and `data/m-bones.wasm` (the male body's scanned bones). Its own notes for editors are at the top of `original.html`.
+- The maker's game, exactly as it was made, never edited: `original.html` (its `index.html`), `v2/` (code, words, animations and 3D models) and `data/m-bones.wasm` (the male body's scanned bones). Her artifact also holds 15 other files in `data/` from its first version; its own notes say they aren't used any more, so they were left out. The files were read from Rob's copy of the same version (P98), because claude.ai gives Claude no checksums for an artifact in another person's account. Its own notes for editors are at the top of `original.html`.
 - `adapter.js`: connects it to the wrapper (P67).
 - `game.json`, `icon.svg`, this README.
 
