@@ -88,7 +88,7 @@ Sticker book (the default), Fairy, Blocks and Unicorn.
 
 Live: eight artifact games (the first three from stage 3, P68), each with its own one-page README in `games/<id>/`:
 - **Kriss Kross:** word lists from Game setup, plus the child's own lists (P66).
-- **Space Explorer:** a guide to space.
+- **Space Explorer:** a guide to space, with realistic 3D planets since 2026-12-31 (P97). Several files (its pictures).
 - **Number Town:** a maths town. Each child's explorer follows them between devices (P77).
 - **Number Crossing** (published 2026-11-13): sums to cross a river, lava or the sky. Each child has their own setup, which follows them between devices (P84).
 - **Fairy village** (published 2026-11-15): a fairy puzzle adventure, several files. Each child's explorer follows them between devices (P87).
