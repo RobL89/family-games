@@ -7,7 +7,7 @@ An artifact game: an interactive guide to space, like a science museum. It has a
 - `adapter.js`: connects it to the wrapper (P67).
 - `game.json`, `icon.svg`, this README.
 
-**What it needs from the launcher:** only **sound on or off**. With sound off, the adapter silences "Read to me" (`games/_common/sound-off/`, P67).
+**What it needs from the launcher:** only **sound on or off**. Since her version of 2026-12-31 the page speaks by itself when things are tapped; with sound off, the adapter silences all of it (`games/_common/sound-off/`, P67), and the star story still moves on.
 
 **What else the adapter does:** "Find me" sets the place to London, England, by pressing the game's own London button, and never asks the device for its location (P71).
 
@@ -19,10 +19,10 @@ An artifact game: an interactive guide to space, like a science museum. It has a
   - its fonts (Google Fonts)
 
   The file can't be changed to use local copies.
-- The ISS position uses orbit data from 8 November 2026, which drifts after a few weeks (the maker's note).
+- The ISS position uses orbit data from 8 November 2026, which drifts after a few weeks; once it is 25 days old the card says its spot is a guess (the maker's note).
 
 **Levels and rounds:** none. It's a place to explore, and it saves nothing through the wrapper.
 
 **Running on its own:** `original.html` opened directly is the maker's page, with no adapter.
 
-**Release check:** `tools/tests/games/space-explorer/check.py`. It visits every view at the three sizes, and its 3D views need `FG_THREE_JS` (see `tools/tests/games/harness.py`).
+**Release check:** `tools/tests/games/space-explorer/check.py`. It visits every view at the three sizes, and counts what the page says aloud with sound on and off; its 3D views need `FG_THREE_JS` (see `tools/tests/games/harness.py`).

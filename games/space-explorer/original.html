@@ -2,42 +2,40 @@
 <!--
 SPACE EXPLORER - notes for anyone editing this file
 
-For children aged about 6-7. Four views, each with its own link:
+For children aged about 5-9, many of whom can't read yet. Four views:
 #space (start), #life-of-a-star, #earth-moon-sun, #explore-space.
-1. Space map (start): zoomable picture in four levels, Galaxies > Milky
-   Way > Solar System > close-up of a planet or the Sun. Tap for fact
-   cards (Read to me); +/-, wheel, pinch, drag; chips list what's in view.
-   The "Explore space" button in the header opens view 4.
-2. Life of a Star: opened from a star. Animated parts, timeline, Read to
-   me, Sun-sized/Giant switch. Plays at once when opened from a star.
-3. Earth, Moon and Sun (from Earth): Three.js r128 model with Day and
-   night, Seasons, The Moon; date, UK time and tilt sliders; full screen.
+1. Space map (start): zoomable picture, Galaxies > Milky Way > Solar
+   System > close-up of a planet or the Sun. Tap for fact cards. On tall
+   screens the orbits are drawn rounder so the names have room.
+2. Life of a Star: animated parts, timeline, Sun-sized/Giant switch.
+3. Earth, Moon and Sun: Three.js r128 model with Day and night, Seasons,
+   The Moon; date, UK time and tilt sliders; full screen.
 4. Explore space: full-screen 3D Solar System at today's real positions
    (JPL planet elements, Schlyter Moon, Meeus Jupiter moons). Other moons
    are on real orbits at guessed spots; belt dots are not real asteroids.
-   ISS uses its 8 Nov 2026 orbit data (drifts after a few weeks: update
-   the numbers in Astro). Zoom far out for the Milky Way (real tilt and
-   direction), nearby stars and the map's other galaxies, all in their
-   real sky directions. Fly-to list, tap names, time speeds, Spaceship
-   mode (arrow keys, Shift faster, on-screen pad), "My place" pin.
+   ISS uses 8 Nov 2026 orbit data (Astro); once it is 25 days old the
+   card says its spot is a guess. Zoom out for the Milky Way, stars and
+   galaxies in their real directions. Picture list to fly to (xFlyBox),
+   time speeds, Spaceship mode, "My place" pin.
 
 Learning goals: galaxies, stars, planets, moons, star lives; day/night,
 seasons from tilt, Moon phases; where everything is right now.
-
-Look: night sky, Baloo 2 + Lexend, short friendly sentences. Earth map
-uses real coastlines (world-atlas).
+Look: night sky, Baloo 2 + Lexend, short friendly sentences.
 
 Design decisions to keep:
+- Speaks by itself: cards, star story and Earth tabs talk when tapped;
+  the round speaker stops or repeats. Pictures and icons before words.
 - Nothing is to scale and the page says so. Explore space squashes
   distances (36 x AU^0.55) and draws the ISS 4 times higher.
-- "My place" is picked in the page and kept in the viewer's browser.
-  Never write a real home location into this file. Default is London.
-- Facts are simple but accurate; check new facts. Reduced motion
-  softens the supernova flash.
+- "My place" stays in the viewer's browser (spaceExplorer.place). Never
+  write a real home location into this file. Default is London.
+- The family launcher uses the ids xFind and xPlaces: keep them.
+- Check new facts. Reduced motion softens the supernova flash.
 
-Ideas not built yet: quizzes, eclipses, comets, true-scale mode.
+Planned: discovery spots + passport, quiz, missions, look inside.
 -->
 <title>Space Explorer (Copy)</title>
+<meta name="claude:search" content="A space explorer for young children. Zoom a picture of space from galaxies down to planets, watch the life of a star, turn a 3D Earth, Moon and Sun, and fly a spaceship round a 3D Solar System. Tapped things speak their facts aloud. Night-sky look; also a planetarium or Solar System simulator.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -89,10 +87,10 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .zoom svg{width:22px;height:22px}
 .hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);margin:0;padding:7px 14px;border-radius:999px;background:rgba(10,14,40,.72);color:var(--ink);font-size:.86rem;text-align:center;width:max-content;max-width:calc(100% - 28px);pointer-events:none}
 .card{position:absolute;left:12px;bottom:12px;width:min(370px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(23,29,75,.96);border:1px solid var(--line);border-radius:20px;padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px;box-shadow:0 18px 40px -12px rgba(0,0,0,.7)}
-.card-x{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:50%;border:0;background:var(--space-2);display:grid;place-items:center;cursor:pointer}
+.card-x{position:absolute;right:10px;top:10px;width:42px;height:42px;border-radius:50%;border:0;background:var(--space-2);display:grid;place-items:center;cursor:pointer}
 .card-x svg{width:16px;height:16px}
-.card-kind{margin:0;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.09em;font-size:.72rem;font-weight:600;color:var(--muted);padding-right:40px}
-.card h3{margin:0;font-family:var(--display);font-weight:800;font-size:1.65rem;line-height:1.05;padding-right:36px}
+.card-kind{margin:0;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.09em;font-size:.72rem;font-weight:600;color:var(--muted);padding-right:96px;min-height:30px}
+.card h3{margin:0;font-family:var(--display);font-weight:800;font-size:1.65rem;line-height:1.05}
 .card ul{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:5px;font-size:1rem;line-height:1.5}
 .card-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}
 .btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:9px 16px;font-weight:600;cursor:pointer;line-height:1.2}
@@ -104,9 +102,22 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .btn.ghost[aria-pressed="true"]{background:#24357e;border-color:var(--hot)}
 .things{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .things-label{color:var(--muted);font-size:.85rem;margin-right:4px}
-.thing{display:inline-flex;align-items:center;gap:7px;padding:6px 13px 6px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:.88rem;cursor:pointer}
+.thing{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:4px 14px 4px 6px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:.88rem;cursor:pointer}
 .thing:hover{color:var(--ink);background:var(--panel)}
-.thing-dot{width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);flex:none}
+.thing canvas{width:32px;height:32px;flex:none}
+
+.say{position:absolute;right:58px;top:10px;width:42px;height:42px;border-radius:50%;border:0;background:var(--sun);color:var(--sun-ink);display:grid;place-items:center;cursor:pointer}
+.say:hover{background:#ffd56f}
+.say svg{width:22px;height:22px}
+.go{display:flex;gap:8px}
+.go-b{display:inline-flex;align-items:center;gap:9px;min-height:50px;padding:5px 18px 5px 8px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-family:var(--display);font-weight:700;font-size:1.08rem;line-height:1.1;cursor:pointer}
+.go-b:hover{background:var(--space-2)}
+.go-b canvas{width:38px;height:38px;flex:none}
+.go-b svg{width:26px;height:26px;margin:0 2px 0 6px;flex:none}
+.go-b.primary{background:var(--sun);color:var(--sun-ink);border-color:transparent;font-weight:800}
+.go-b.primary:hover{background:#ffd56f}
+.go-b[aria-current="page"]{border-color:var(--sun);box-shadow:inset 0 0 0 1px var(--sun)}
+@media (max-width:760px){.appbar h1{font-size:1.9rem}.go{width:100%}.go-b{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:8px 4px;border-radius:18px;font-size:.98rem;text-align:center}.go-b svg{width:32px;height:32px;margin:3px}}
 
 /* ---------- shared view bits ---------- */
 .view-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px}
@@ -134,7 +145,7 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .fact-label{margin:0 0 4px;display:flex;align-items:center;gap:6px;font-family:var(--display);font-weight:700;font-size:1.05rem;color:var(--sun)}
 .fact-label svg{width:18px;height:18px}
 .fact p:last-child{margin:0;font-size:1.02rem;line-height:1.6}
-.read{display:flex;align-items:center;gap:8px;height:46px;padding:0 16px 0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:500;cursor:pointer;flex:none}
+.read{display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-weight:500;cursor:pointer;flex:none}
 .read svg{width:20px;height:20px}
 .read[aria-pressed="true"]{background:#24357e;border-color:var(--hot)}
 
@@ -216,8 +227,6 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .check{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;color:var(--muted);cursor:pointer}
 .check input{accent-color:var(--sun);width:18px;height:18px}
 .appbar-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
-.explore-btn{padding:11px 20px;font-family:var(--display);font-size:1.1rem;font-weight:800}
-.explore-btn svg{width:22px;height:22px}
 .fs-btn{position:absolute;right:12px;top:12px;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(23,29,75,.88);display:grid;place-items:center;cursor:pointer;z-index:2}
 .fs-btn svg{width:20px;height:20px}
 .fs-btn[aria-pressed="true"]{background:#24357e;border-color:var(--hot)}
@@ -228,7 +237,6 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 
 /* ---------- explore space ---------- */
 .explore{position:fixed;inset:0;z-index:50;background:#02030c;color:var(--ink);--xb:76px}
-@media (max-width:820px){.explore{--xb:124px}}
 .x-stage{position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 .x-stage:active{cursor:grabbing}
 .x-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -248,22 +256,32 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .x-title h2{margin:0;font-family:var(--display);font-weight:800;font-size:1.6rem;line-height:1;text-shadow:0 2px 10px #000}
 .x-title p{margin:3px 0 0;font-size:.8rem;color:var(--muted);text-shadow:0 1px 6px #000;font-variant-numeric:tabular-nums}
 .x-title p#xTime{color:var(--ink);font-weight:600;font-size:.86rem}
-.x-tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.x-tools{margin-left:auto;display:flex;gap:6px;justify-content:flex-end}
 .x-btn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:rgba(23,29,75,.88);cursor:pointer;font-weight:500;font-size:.9rem}
 .x-btn svg{width:18px;height:18px}
 .x-btn:hover{background:var(--space-2)}
 .x-btn[aria-pressed="true"]{background:#24357e;border-color:var(--hot)}
-.x-sel{height:40px;border-radius:999px;border:1px solid var(--line);background:#171d4b;color:var(--ink);padding:0 12px;font:inherit;font-size:.9rem;cursor:pointer}
+.x-title .x-short{display:none}
+.x-fly{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(860px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.7);z-index:3}
+.x-fly h3{margin:0 56px 8px 0;font-family:var(--display);font-weight:800;font-size:1.6rem;line-height:1.1}
+.x-fly h4{margin:12px 0 6px;font-weight:600;font-size:.9rem;color:var(--muted)}
+.x-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:5px}
+.x-pic{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;border-radius:16px;border:1px solid transparent;background:transparent;font-weight:500;font-size:.86rem;line-height:1.2;text-align:center;cursor:pointer}
+.x-pic:hover{background:var(--space-2);border-color:var(--line)}
+.x-pic canvas{width:62px;height:62px}
+.x-fly .x-small{margin:12px 0 0}
 .x-time{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
 .x-time .speeds{background:rgba(23,29,75,.9)}
+.x-time .check svg{display:none;width:18px;height:18px}
 .x-time .check{background:rgba(23,29,75,.9);padding:6px 12px;border-radius:999px}
-.x-card{left:max(12px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--xb));max-height:calc(100% - var(--xb) - 140px)}
+.x-card{z-index:1;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--xb));max-height:calc(100% - var(--xb) - 140px)}
 .x-live{margin:0;font-size:.95rem;line-height:1.5;color:var(--hot)}
 .x-hint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + var(--xb));transform:translateX(-50%);margin:0;padding:7px 14px;border-radius:999px;background:rgba(8,11,36,.74);font-size:.84rem;text-align:center;width:max-content;max-width:calc(100% - 24px);pointer-events:none}
-.x-hud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 132px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:999px;background:rgba(8,11,36,.78);font-size:.85rem;white-space:nowrap}
+.x-hud-row{flex:1 0 100%;display:flex;justify-content:center;pointer-events:none!important}
+.x-hud{display:flex;max-width:100%;overflow:hidden;align-items:center;gap:10px;padding:6px 14px;border-radius:999px;background:rgba(8,11,36,.78);font-size:.85rem;white-space:nowrap}
 .x-bar{width:110px;height:8px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden}
 .x-bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hot),var(--sun))}
-.x-pad{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--xb) + 44px);display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:6px}
+.x-pad{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--xb) + 58px);display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:6px}
 .x-pad button{border-radius:14px;border:1px solid var(--line);background:rgba(23,29,75,.88);display:grid;place-items:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
 .x-pad button:active{background:#24357e}
 .x-pad svg{width:24px;height:24px}
@@ -271,7 +289,7 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .x-pad [data-k="left"]{grid-column:1;grid-row:2}
 .x-pad [data-k="down"]{grid-column:2;grid-row:2}
 .x-pad [data-k="right"]{grid-column:3;grid-row:2}
-.x-place{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.7)}
+.x-place{z-index:3;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.7)}
 .x-place h3{margin:0;font-family:var(--display);font-weight:800;font-size:1.6rem}
 .x-place p{margin:0}
 .x-small{font-size:.85rem;color:var(--muted)}
@@ -279,16 +297,23 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
 .x-ll{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .x-ll label{display:flex;flex-direction:column;font-size:.8rem;color:var(--muted);gap:3px}
 .x-ll input{width:120px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--space-2);color:var(--ink);padding:0 10px;font:inherit}
+@media (max-width:1240px){.x-title .x-long{display:none}.x-title .x-short{display:block}}
+@media (max-width:900px){.x-top .bt{display:none}.x-top .x-btn{width:46px;height:46px;padding:0;justify-content:center}.x-top .x-btn svg{width:22px;height:22px}}
+@media (max-width:600px){.x-top{gap:6px 8px}.x-title{flex:1 1 0;overflow:hidden}.x-title h2{display:none}.x-title p{margin:0;font-size:.74rem;line-height:1.35}.x-title p#xTime{font-size:.76rem}.x-top .x-btn{width:42px;height:42px}.x-tools{gap:4px}
+.x-time{justify-content:center;gap:6px}.x-time .sps,.x-time #xNow,.x-time .check span{display:none}.x-time .check svg{display:block}.x-time .speed{padding:7px 7px;font-size:.76rem}.x-time .speeds{flex-wrap:nowrap;gap:2px;padding:3px}.x-time .check{padding:8px 8px;gap:3px}.x-time .ctl{width:42px;height:42px}.x-time .check input{width:16px;height:16px}
+.explore.carded .x-time{display:none}.x-card{width:auto;right:12px;max-height:46%;padding:14px 16px}.x-card ul{font-size:.95rem}.x-pic{font-size:.8rem}.x-grid{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}}
+@media (max-width:600px){.app.sub .appbar{display:none}.map-head p{display:none}.map-head h2{font-size:1.45rem}.map-stage .card{max-height:56%}.note-drag{display:none}.tab{flex:1 1 auto;padding:9px 8px;font-size:1rem}.pick-btn{flex:1 1 0;padding:8px}.pick{flex-wrap:nowrap}.pick-btn small{display:none}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 
 <div class="app">
   <header class="appbar">
     <h1>Space <span class="glow">Explorer</span></h1>
-    <div class="appbar-right">
-      <p>Zoom in, zoom out and tap anything to find out about it</p>
-      <button type="button" class="btn primary explore-btn" data-go="explore-space"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1.5 1-2 4-2 6 2 0 5-.5 6-2"/><path d="M9 15l-3-3c1-4 4-9 12-9 0 8-5 11-9 12z"/><circle cx="14.5" cy="9.5" r="1.8"/></svg>Explore space</button>
-    </div>
+    <nav class="go" aria-label="Places to go">
+      <button type="button" class="go-b primary" data-go="explore-space"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1.5 1-2 4-2 6 2 0 5-.5 6-2"/><path d="M9 15l-3-3c1-4 4-9 12-9 0 8-5 11-9 12z"/><circle cx="14.5" cy="9.5" r="1.8"/></svg>Explore space</button>
+      <button type="button" class="go-b" data-go="life-of-a-star"><canvas data-thumb="sun" width="96" height="96" aria-hidden="true"></canvas>Life of a star</button>
+      <button type="button" class="go-b" data-go="earth-moon-sun"><canvas data-thumb="earthmoon" width="96" height="96" aria-hidden="true"></canvas>Earth and Moon</button>
+    </nav>
   </header>
 
   <!-- ===== SPACE MAP ===== -->
@@ -303,11 +328,12 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
       <div class="zoom" role="group" aria-label="Zoom">
         <button type="button" id="zoomIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" id="zoomOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-        <button type="button" id="zoomHome" aria-label="Back to the Solar System"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><ellipse cx="12" cy="12" rx="9.5" ry="4.2"/></svg></button>
+        <button type="button" id="zoomHome" aria-label="Back to the Solar System"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4" fill="#ffc94d" stroke="none"/><circle cx="12" cy="12" r="6.4" opacity=".6"/><circle cx="12" cy="12" r="10" opacity=".6"/><circle cx="17.4" cy="8.6" r="2" fill="#7fb0ff" stroke="none"/><circle cx="4.2" cy="18" r="2.4" fill="#ff9a6a" stroke="none"/></svg></button>
       </div>
       <p class="hint" id="mapHint"></p>
       <aside class="card" id="factCard" hidden>
         <button type="button" class="card-x" id="cardClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <button type="button" class="say" id="cardSay" aria-label="Read to me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
         <p class="card-kind"><span class="swatch" id="cardSwatch"></span><span id="cardKind"></span></p>
         <h3 id="cardTitle"></h3>
         <ul id="cardFacts"></ul>
@@ -346,7 +372,7 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
             </div>
             <div class="knob" id="sKnob"></div>
           </div>
-          <button type="button" id="sRead" class="read" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg><span>Read to me</span></button>
+          <button type="button" id="sRead" class="read" aria-pressed="true" aria-label="Read to me"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg></button>
         </div>
         <nav class="chapters" id="sChapters" aria-label="Jump to a part"></nav>
       </div>
@@ -424,7 +450,7 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
           <div class="sl"><label for="e3Time">Time in the UK <b id="e3TimeVal"></b></label><input type="range" id="e3Time" min="0" max="1430" step="10" value="720"></div>
           <div class="sl"><label for="e3Tilt">Earth's tilt <b id="e3TiltVal"></b></label><div class="sl-row"><input type="range" id="e3Tilt" min="0" max="45" step="0.5" value="23.5"><button type="button" class="mini" id="e3TiltReset">Real tilt</button></div></div>
         </div>
-        <div><button type="button" class="btn ghost" id="e3Read"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Read to me</button></div>
+        <div><button type="button" class="read" id="e3Read" aria-label="Read to me"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
       </article>
     </div>
   </section>
@@ -438,19 +464,20 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
       <p class="gl-fail" id="xFail" hidden>Sorry, the 3D model can't start on this device or browser.</p>
     </div>
     <div class="x-top">
-      <button type="button" class="x-btn" data-go="space"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
-      <div class="x-title"><h2>Explore space</h2><p id="xTime"></p><p>Planets and the Moon are where they really are. Stars and galaxies are in their real directions. Sizes and distances are squashed to fit.</p></div>
+      <button type="button" class="x-btn" data-go="space" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span class="bt">Back</span></button>
+      <div class="x-title"><h2>Explore space</h2><p id="xTime"></p><p class="x-short">Not to scale</p><p class="x-long">Planets and the Moon are where they really are. Stars and galaxies are in their real directions. Sizes and distances are squashed to fit.</p></div>
       <div class="x-tools">
-        <select id="xGo" class="x-sel" aria-label="Fly to"></select>
-        <button type="button" id="xShip" class="x-btn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1.5 1-2 4-2 6 2 0 5-.5 6-2"/><path d="M9 15l-3-3c1-4 4-9 12-9 0 8-5 11-9 12z"/><circle cx="14.5" cy="9.5" r="1.8"/></svg>Spaceship</button>
-        <button type="button" id="xPlace" class="x-btn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>My place</button>
-        <button type="button" id="xFull" class="x-btn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
+        <button type="button" id="xGo" class="x-btn" aria-label="Fly to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5.6" fill="currentColor" fill-opacity=".35"/><path d="M6.9 14.6c-3 1.9-4.7 3.6-4.2 4.5.8 1.4 6.300-.6 11.800-3.900S23.300 7.700 22.500 6.300c-.5-.9-2.800-.5-6 .8"/></svg><span class="bt">Fly to…</span></button>
+        <button type="button" id="xShip" class="x-btn" aria-label="Spaceship" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1.5 1-2 4-2 6 2 0 5-.5 6-2"/><path d="M9 15l-3-3c1-4 4-9 12-9 0 8-5 11-9 12z"/><circle cx="14.5" cy="9.5" r="1.8"/></svg><span class="bt">Spaceship</span></button>
+        <button type="button" id="xPlace" class="x-btn" aria-label="My place"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span class="bt">My place</span></button>
+        <button type="button" id="xFull" class="x-btn" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="bt">Full screen</span></button>
       </div>
+      <div class="x-hud-row"><div class="x-hud" id="xHud" hidden><span>Speed</span><span class="x-bar"><span id="xSpeedBar"></span></span><span>Nearest: <b id="xNear"></b></span></div></div>
     </div>
-    <div class="x-hud" id="xHud" hidden><span>Speed</span><span class="x-bar"><span id="xSpeedBar"></span></span><span>Nearest: <b id="xNear"></b></span></div>
-    <p class="x-hint" id="xHint">Drag to look around · scroll or pinch to zoom · tap a name to fly there</p>
+    <p class="x-hint" id="xHint">Drag to look around · pinch or scroll to zoom · tap a name to fly there</p>
     <aside class="card x-card" id="xCard" hidden>
       <button type="button" class="card-x" id="xCardClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button type="button" class="say" id="xSay" aria-label="Read to me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
       <p class="card-kind" id="xKind"></p>
       <h3 id="xTitle"></h3>
       <ul id="xFacts"></ul>
@@ -467,12 +494,18 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:3px solid 
       <button type="button" id="xPlay" class="ctl" aria-label="Pause time"></button>
       <div class="speeds" role="group" aria-label="How fast time goes">
         <button type="button" class="speed" data-speed="live" aria-pressed="true">Real time</button>
-        <button type="button" class="speed" data-speed="hour" aria-pressed="false">1 hour a second</button>
-        <button type="button" class="speed" data-speed="day" aria-pressed="false">1 day a second</button>
-        <button type="button" class="speed" data-speed="week" aria-pressed="false">1 week a second</button>
+        <button type="button" class="speed" data-speed="hour" aria-pressed="false">1 hour<span class="sps"> a second</span></button>
+        <button type="button" class="speed" data-speed="day" aria-pressed="false">1 day<span class="sps"> a second</span></button>
+        <button type="button" class="speed" data-speed="week" aria-pressed="false">1 week<span class="sps"> a second</span></button>
       </div>
       <button type="button" class="btn ghost" id="xNow">Now</button>
-      <label class="check"><input type="checkbox" id="xLabelsBox" checked>Names</label>
+      <label class="check"><input type="checkbox" id="xLabelsBox" checked aria-label="Names"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8l10 9-8 8L3 12z"/><circle cx="7.500" cy="8" r="1.300" fill="currentColor"/></svg><span>Names</span></label>
+    </div>
+    <div class="x-fly" id="xFlyBox" role="dialog" aria-label="Where shall we go?" hidden>
+      <button type="button" class="card-x" id="xFlyClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <h3>Where shall we go?</h3>
+      <div id="xFlyList"></div>
+      <p class="x-small">Planets and the Moon are where they really are. Stars and galaxies are in their real directions. Sizes and distances are squashed to fit.</p>
     </div>
     <div class="x-place" id="xPlaceBox" role="dialog" aria-label="Choose my place" hidden>
       <h3>Where are you?</h3>
@@ -520,20 +553,26 @@ const ICON={
 /* speech, shared by every view */
 const Speech=(()=>{
   const synth=('speechSynthesis' in window)?window.speechSynthesis:null;
-  let voice=null,cur=null,flag=false,start=0;
-  function pick(){if(!synth)return;const vs=synth.getVoices();voice=vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;}
+  let voice=null,run=0,flag=false,begun=false,start=0,last='';
+  // the most natural British voice on the device
+  function score(v){const n=v.name||'',en=/^en/i.test(v.lang);if(!en)return -1;
+    return (/en[-_]GB/i.test(v.lang)?100:0)+(/natural/i.test(n)?60:0)+(/premium|enhanced/i.test(n)?45:0)+(/google/i.test(n)?25:0)+(/online/i.test(n)?10:0)+(/sonia|libby|maisie|female|kate|serena/i.test(n)?6:0)-(/compact|espeak/i.test(n)?50:0);}
+  function pick(){if(!synth)return;voice=synth.getVoices().filter(v=>score(v)>=0).sort((a,b)=>score(b)-score(a))[0]||null;}
   if(synth){pick();synth.onvoiceschanged=pick;}
+  const tidy=t=>t.replace(/ km an hour/g,' kilometres an hour').replace(/ km\b/g,' kilometres');
   function speak(text){
-    if(!synth)return; synth.cancel();
-    const u=new SpeechSynthesisUtterance(text);
-    if(voice){u.voice=voice;u.lang=voice.lang;}else u.lang='en-GB';
-    u.rate=.92;u.pitch=1.05;
-    u.onend=u.onerror=()=>{if(cur===u)flag=false;};
-    cur=u;flag=true;start=performance.now();synth.speak(u);
+    if(!synth||!text)return;synth.cancel();
+    const id=++run;flag=true;begun=false;start=performance.now();last=text;
+    // one sentence at a time: some browsers cut long speech off
+    const bits=tidy(text).replace(/([.!?])\s+/g,'$1\n').split('\n').filter(Boolean);
+    bits.forEach((b,i)=>{const u=new SpeechSynthesisUtterance(b);if(voice){u.voice=voice;u.lang=voice.lang;}else u.lang='en-GB';u.rate=.94;
+      u.onstart=()=>{if(id===run)begun=true;};u.onerror=()=>{if(id===run)flag=false;};if(i===bits.length-1)u.onend=()=>{if(id===run)flag=false;};synth.speak(u);});
   }
-  function stop(){cur=null;flag=false;if(synth)synth.cancel();}
-  const busy=()=>flag&&performance.now()-start<60000;
-  return {ok:!!synth,speak,stop,busy};
+  function stop(){run++;flag=false;if(synth)synth.cancel();}
+  // never wait for speech that did not start (sound switched off, or no voice)
+  const busy=()=>{const t=performance.now()-start;return flag&&t<60000&&(begun||t<2500);};
+  const toggle=text=>{if(busy())stop();else speak(text);};
+  return {ok:!!synth,speak,stop,busy,toggle,get last(){return last;}};
 })();
 
 /* =================== textures for planets (equirectangular, made in code) =================== */
@@ -615,6 +654,44 @@ const Proj=(()=>{
   return {render};
 })();
 
+/* =================== little pictures of everything, for buttons =================== */
+const Thumb=(()=>{
+  const wait=[];
+  const TEX={pluto:'triton',charon:'callisto',enceladus:'europa',rhea:'ganymede',miranda:'rock',titania:'ganymede',oberon:'callisto'};
+  function make(key){const c=document.createElement('canvas');c.width=c.height=96;c.setAttribute('aria-hidden','true');wait.push({c,key});return c;}
+  function glow(g,x,y,r,col,a){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,rgba(col,a));q.addColorStop(1,rgba(col,0));g.fillStyle=q;g.fillRect(x-r,y-r,2*r,2*r);}
+  function ball(g,tex,x,y,r,lit){const t=Tex.peek(tex);if(!t)return false;g.drawImage(Proj.render(t,96,.12,'thumb'),x-r,y-r,2*r,2*r);
+    if(!lit){const q=g.createRadialGradient(x-r*.45,y-r*.45,r*.3,x,y,r*1.15);q.addColorStop(0,'rgba(0,0,12,0)');q.addColorStop(1,'rgba(0,0,12,.68)');g.fillStyle=q;g.beginPath();g.arc(x,y,r+.5,0,TAU);g.fill();}return true;}
+  function ring(g,r,front,col,rot,sq){g.save();g.translate(48,48);g.rotate(rot);g.scale(1,sq);g.strokeStyle=col;g.lineWidth=r*.42;g.beginPath();g.arc(0,0,r*1.62,front?0:Math.PI,front?Math.PI:TAU);g.stroke();g.restore();}
+  function swirl(g,cols,sq,rot,arms,seed){const r=rng(seed);glow(g,48,48,30,cols[0],.55);g.save();g.translate(48,48);g.rotate(rot);g.scale(1,sq);
+    for(let i=0;i<420;i++){let x,y;const t=Math.pow(r(),.8);if(arms&&r()>.22){const a=((r()*arms)|0)*TAU/arms+t*4.2+gauss(r)*.16,d=6+t*36;x=Math.cos(a)*d;y=Math.sin(a)*d;}else{x=gauss(r)*(arms?6:14);y=gauss(r)*(arms?6:12);}
+      g.fillStyle=rgba(cols[(r()*cols.length)|0],.5+r()*.5);g.fillRect(x,y,1.900,1.900);}g.restore();}
+  const PIC={
+    sun:g=>{glow(g,48,48,48,[255,180,70],.8);return ball(g,'sun',48,48,30,true);},
+    earthmoon:g=>ball(g,'earth',40,52,32)&&ball(g,'moon',78,20,11),
+    saturn:g=>{if(!Tex.peek('saturn'))return false;ring(g,24,false,'rgba(222,200,158,.95)',-.3,.3);ball(g,'saturn',48,48,24);ring(g,24,true,'rgba(222,200,158,.95)',-.3,.3);return true;},
+    uranus:g=>{if(!Tex.peek('uranus'))return false;ball(g,'uranus',48,48,31);g.save();g.translate(48,48);g.rotate(1.75);g.scale(1,.2);g.strokeStyle='rgba(215,240,248,.8)';g.lineWidth=2.500;g.beginPath();g.arc(0,0,44,0,Math.PI);g.stroke();g.restore();return true;},
+    system:g=>{glow(g,48,48,20,[255,190,80],1);g.fillStyle='#ffd36a';g.beginPath();g.arc(48,48,8,0,TAU);g.fill();[[18,'#7fb0ff',.6],[30,'#ff9a6a',2.600],[42,'#e2c88c',4.500]].forEach(([r,c,a])=>{g.strokeStyle='rgba(190,200,255,.45)';g.lineWidth=1.500;g.beginPath();g.arc(48,48,r,0,TAU);g.stroke();g.fillStyle=c;g.beginPath();g.arc(48+Math.cos(a)*r,48+Math.sin(a)*r,5,0,TAU);g.fill();});return true;},
+    belt:g=>{const r=rng(5);for(let i=0;i<13;i++){const x=12+r()*72,y=18+r()*60,s2=3+r()*9;g.fillStyle=['#8d7d6b','#a99683','#75685a'][i%3];g.beginPath();for(let k=0;k<7;k++){const a=k/7*TAU,d=s2*(.75+r()*.4);g.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d);}g.closePath();g.fill();}return true;},
+    iss:g=>{g.save();g.translate(48,48);g.rotate(-.35);g.fillStyle='#c8962e';for(const x of [-42,-28,17,31])for(const y of [-26,6])g.fillRect(x,y,11,20);g.fillStyle='#cfd3da';g.fillRect(-42,-3,84,6);g.fillStyle='#eef0f4';g.fillRect(-6,-22,12,44);g.restore();return true;},
+    you:g=>{if(!ball(g,'earth',48,56,34))return false;g.fillStyle='#ff5c7a';g.beginPath();g.arc(48,24,15,Math.PI*.85,Math.PI*2.150);g.lineTo(48,56);g.closePath();g.fill();g.fillStyle='#fff';g.beginPath();g.arc(48,23,6,0,TAU);g.fill();return true;},
+    betelgeuse:g=>{glow(g,48,48,46,[255,90,50],.9);g.fillStyle='#ff9a6a';g.beginPath();g.arc(48,48,17,0,TAU);g.fill();return true;},
+    nebula:g=>{glow(g,42,46,42,[150,110,255],.8);glow(g,60,40,32,[255,112,175],.85);glow(g,38,62,26,[90,222,210],.7);[[48,46,3],[60,38,2],[38,58,2],[52,60,2]].forEach(p=>{g.fillStyle='#fff';g.beginPath();g.arc(...p,0,TAU);g.fill();});return true;},
+    pleiades:g=>{[[30,34],[50,24],[66,40],[48,50],[34,62],[70,62],[22,50]].forEach(p=>{glow(g,p[0],p[1],15,[150,195,255],.9);g.fillStyle='#fff';g.beginPath();g.arc(p[0],p[1],3,0,TAU);g.fill();});return true;},
+    sgra:g=>{glow(g,48,48,46,[255,150,60],.7);g.strokeStyle='#ffd9a0';g.lineWidth=5;g.beginPath();g.arc(48,48,20,0,TAU);g.stroke();g.fillStyle='#000';g.beginPath();g.arc(48,48,18,0,TAU);g.fill();return true;},
+    milkyway:g=>{swirl(g,[[255,236,205],[190,212,255]],1,0,4,3);return true;},
+    andromeda:g=>{swirl(g,[[255,226,195],[190,212,255]],.42,-.55,2,4);return true;},
+    lmc:g=>{swirl(g,[[205,215,255],[255,150,195]],.8,.5,0,6);return true;},
+    m87:g=>{glow(g,48,48,44,[255,210,150],.9);swirl(g,[[255,214,150]],.85,0,0,7);return true;},
+    sombrero:g=>{swirl(g,[[255,232,196]],.5,-.18,0,8);glow(g,48,48,24,[255,232,196],.8);g.save();g.translate(48,50);g.rotate(-.18);g.fillStyle='#e8cfa4';g.beginPath();g.ellipse(0,0,42,7,0,0,TAU);g.fill();g.fillStyle='#3a2216';g.beginPath();g.ellipse(0,3,38,3,0,0,TAU);g.fill();g.restore();return true;}
+  };
+  PIC.orion=PIC.nebula;
+  function paint(w){const g=w.c.getContext('2d');g.clearRect(0,0,96,96);if(PIC[w.key])return PIC[w.key](g);const B=MapView.BODY[w.key]||MapView.MOONS[w.key];return ball(g,TEX[w.key]||(B&&B.tex)||'rock',48,48,36);}
+  function pump(){for(let i=wait.length-1;i>=0;i--)if(paint(wait[i]))wait.splice(i,1);}
+  document.querySelectorAll('canvas[data-thumb]').forEach(c=>wait.push({c,key:c.dataset.thumb}));
+  return {make,pump};
+})();
+
 /* =================== the space map =================== */
 const MapView=(()=>{
   const stage=$('#mapStage'),cv=$('#mapCanvas'),g0=cv.getContext('2d');
@@ -693,7 +770,7 @@ const MapView=(()=>{
     earth:{name:'Earth',kind:'Planet: our home',col:[70,140,255],tex:'earth',spin:.02,r:9,orbit:148,years:1,a0:1.0,atmo:[130,190,255],
       facts:['The only planet we know of with living things on it.','More than two-thirds of it is covered in water.','It spins round once a day, and travels round the Sun once a year.'],earth3d:true},
     moon:{name:'The Moon',kind:"Earth's moon",col:[190,190,185],tex:'moon',spin:.01,r:1.9,
-      facts:['The Moon goes round Earth about once a month.','It has no light of its own. It shines because sunlight bounces off it.','12 astronauts have walked on it.','The same side of the Moon always faces Earth.'],earth3d:true},
+      facts:['The Moon goes round Earth about once a month.','It has no light of its own. It shines because sunlight bounces off it.','12 astronauts have walked on it.','In April 2026, four astronauts flew round the far side of the Moon and back home.','The same side of the Moon always faces Earth.'],earth3d:true},
     mars:{name:'Mars',kind:'Planet',col:[210,110,64],tex:'mars',spin:.02,r:6,orbit:182,years:1.88,a0:3.0,
       facts:['The red planet. Its dusty ground is full of rust!','It has the biggest volcano in the Solar System, called Olympus Mons.','Robot rovers have driven across it, taking photos and testing rocks.']},
     jupiter:{name:'Jupiter',kind:'Planet: gas giant',col:[214,178,130],tex:'jupiter',spin:.03,r:21,orbit:282,years:11.86,a0:5.4,
@@ -706,7 +783,8 @@ const MapView=(()=>{
       facts:['The farthest planet from the Sun.','It has the fastest winds in the Solar System.','It is so far away that one year there lasts 165 Earth years.']}
   };
   const PLANETS=['mercury','venus','earth','mars','jupiter','saturn','uranus','neptune'];
-  const SQ=.4;
+  let SQ=.4; // how flat the orbits look: rounder on tall screens, so names have room
+  let shX=0,shY=0; // slides the picture out from under an open card
   function planetPos(key,t){const B=BODY[key];const a=B.a0+TAU*t/(B.years*60);return [Math.cos(a)*B.orbit,Math.sin(a)*B.orbit*SQ,Math.sin(a)];}
   function moonPos(t){const e=planetPos('earth',t),a=TAU*t/5;return [e[0]+Math.cos(a)*20,e[1]+Math.sin(a)*20*SQ,Math.sin(a)];}
 
@@ -804,10 +882,12 @@ const MapView=(()=>{
           facts:['A giant black hole sits in the very middle of our galaxy.','It is about 4 million times heavier than the Sun.','Its name is said "Sagittarius A star".']}
       ]},
     solar:{title:'The Solar System',sub:'The Sun and everything that travels round it. Sizes and distances are not to scale.',box:[-530,-262,530,262],zMin:.75,zMax:9,parent:{scene:'milkyway',at:'you'},
-      hint:'Tap anything to find out about it. Tap a star to watch its life story, or Earth to explore it in 3D.',
+      hint:'Tap anything to hear about it',
       objects:[]},
   };
   const solar=SCENES.solar.objects;
+  function tune(){const k=clamp((H/W-.62)/.9);SQ=lerp(.4,.95,k);const b=SCENES.solar.box;b[1]=-(b[3]=lerp(262,560,k));
+    for(const [id,x0,y0,x1,y1] of [['andromeda',420,-150,340,460],['nebula',-470,-95,-400,-490],['betelgeuse',470,205,-400,470]]){const o=solar.find(q=>q.id===id);o.x=lerp(x0,x1,k);o.y=lerp(y0,y1,k);}}
   solar.push({id:'system',name:'The Solar System',kind:'Our home in space',col:'#ffc94d',region:true,r:0,goto:'milkyway',gotoLabel:'See where it is in the Milky Way',
     facts:['The Sun and everything that travels round it: 8 planets, their moons, dwarf planets, asteroids and comets.','It was made about 4.6 billion years ago from a spinning cloud of gas and dust.','The four planets closest to the Sun are rocky. The four farthest away are giants made mostly of gas and ice.']});
   solar.push({id:'andromeda',name:'Andromeda galaxy',kind:'Spiral galaxy',col:'#ffe0be',x:420,y:-150,r:40,goto:'galaxies',gotoLabel:'See more galaxies',facts:SCENES.galaxies.objects[1].facts});
@@ -840,7 +920,7 @@ const MapView=(()=>{
   const cur={scene:'solar',cam:{x:0,y:0,z:1}};
   let trans=null,selected=null,cooldown=0,T=0;
   function fit(sc){const b=sc.box;return Math.min(W/(b[2]-b[0]),H/(b[3]-b[1]));}
-  function mkView(g,key,cam){const S=fit(SCENES[key])*cam.z;return {g,S,t:T,X:x=>(x-cam.x)*S+W/2,Y:y=>(y-cam.y)*S+H/2};}
+  function mkView(g,key,cam){const S=fit(SCENES[key])*cam.z;return {g,S,t:T,X:x=>(x-cam.x)*S+W/2+shX,Y:y=>(y-cam.y)*S+H/2+shY};}
   function clampCam(key,cam){const b=SCENES[key].box;cam.x=clamp(cam.x,b[0]*.9,b[2]*.9);cam.y=clamp(cam.y,b[1]*.9,b[3]*.9);}
 
   function drawStarsBg(g,t,cam,S){
@@ -883,7 +963,14 @@ const MapView=(()=>{
     // you are here
     {const o=O[0],x=v.X(o.x),y=v.Y(o.y),pr=8+4*Math.sin(t*3);g.strokeStyle='rgba(255,201,77,.9)';g.lineWidth=2;circle(g,x,y,pr+4*S*.5);g.stroke();dot(g,x,y,3,[255,214,110],1);label(g,'You are here',x,y-pr-14,1,fs+1,700,'#ffd56f');}
   }
-  function drawSolar(v){const {g,S,t}=v,fs=fsz();
+  const side={};
+  function placeNames(g,list){const done=[];
+    for(const n of list){const w=n.txt.length*n.size*.6+8,h=n.size+6,q=Math.max(n.r,3);
+      const at=[[0,q+13],[0,-q-13],[q+w/2+4,0],[-q-w/2-4,0]],order=[side[n.txt]||0,0,1,2,3];
+      for(const k of order){const x=n.x+at[k][0],y=n.y+at[k][1];
+        if(done.some(d=>Math.abs(d.x-x)<(d.w+w)/2&&Math.abs(d.y-y)<(d.h+h)/2))continue;
+        side[n.txt]=k;done.push({x,y,w,h});label(g,n.txt,x,y,1,n.size,n.weight||600,n.col);break;}}}
+  function drawSolar(v){const {g,S,t}=v,fs=fsz(),names=[];
     // milky way band behind everything
     g.save();g.globalCompositeOperation='lighter';
     g.lineCap='round';for(const [w,a] of [[260,.012],[190,.014],[130,.016],[80,.018],[40,.02]]){g.strokeStyle=`rgba(150,140,255,${a})`;g.lineWidth=w*S;g.beginPath();g.moveTo(v.X(-760),v.Y(350));g.lineTo(v.X(760),v.Y(-350));g.stroke();}
@@ -912,11 +999,12 @@ const MapView=(()=>{
       drawBall(g,it.k,x,y,r,t,la,B.tilt||0);
       if(it.k==='earth'){const m=moonPos(t);if(m[2]>=0)drawBall(g,'moon',v.X(m[0]),v.Y(m[1]),BODY.moon.r*S,t,Math.atan2(cy-v.Y(m[1]),cx-v.X(m[0])));}
       if(B.rings||B.tilt)drawRings(g,x,y,r,true,it.k);
-      label(g,B.name,x,y+Math.max(r*(B.rings?.8:1),3)+13,1,fs);};
+      names.push({txt:B.name,x,y,r:r*(B.rings?.8:1),size:fs,k:it.k});};
     list.filter(i=>i.d<0).sort((a,b)=>a.d-b.d).forEach(draw);
     drawSunBall(g,cx,cy,BODY.sun.r*S,t);
-    label(g,'The Sun (our star)',cx,cy-BODY.sun.r*S-16,1,fs+1,700,'#ffd56f');
     list.filter(i=>i.d>=0).sort((a,b)=>a.d-b.d).forEach(draw);
+    side['The Sun']=side['The Sun']===undefined?1:side['The Sun'];
+    names.sort((a,b)=>(a.k==='earth'?-1:0)-(b.k==='earth'?-1:0)||b.r-a.r);names.unshift({txt:'The Sun',x:cx,y:cy,r:BODY.sun.r*S,size:fs+1,weight:700,col:'#ffd56f'});placeNames(g,names);
     if(S>2.2){const m=moonPos(t);label(g,'Moon',v.X(m[0]),v.Y(m[1])-BODY.moon.r*S-10,clamp((S-2.2)/.6),fs-1,500);}
   }
   function drawClose(v,key){const {g,S,t}=v,fs=fsz(),B=BODY[key],R=60*S,x=v.X(0),y=v.Y(0),light=Math.PI;
@@ -947,7 +1035,8 @@ const MapView=(()=>{
 
   /* ---- frame ---- */
   function frame(sec,dt){
-    T+=dt;Tex.pump();
+    T+=dt;Tex.pump();tune();
+    {const open=!card.hidden,q=Math.min(1,dt*6);shX=lerp(shX,open&&W>=620?card.offsetWidth/2:0,q);shY=lerp(shY,open&&W<620?-card.offsetHeight/2:0,q);}
     const g=g0;
     const bgS=fit(SCENES[cur.scene])*cur.cam.z;
     g.fillStyle='#05081d';g.fillRect(0,0,W,H);
@@ -960,7 +1049,7 @@ const MapView=(()=>{
       else{fromCam={x:0,y:0,z:trans.from.cam.z*Math.exp(-e*lk)};toCam={x:lerp(A[0],0,e),y:lerp(A[1],0,e),z:Math.exp((1-e)*lk)};}
       if(trans.dir==='in'){drawScene(g,trans.from.scene,fromCam,false);lg.clearRect(0,0,W,H);drawScene(lg,trans.to.scene,toCam,false);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=e;g.drawImage(layer,0,0);g.restore();}
       else{drawScene(g,trans.to.scene,toCam,false);lg.clearRect(0,0,W,H);drawScene(lg,trans.from.scene,fromCam,false);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1-e;g.drawImage(layer,0,0);g.restore();}
-      if(trans.t>=1){const done=trans;trans=null;cooldown=.6;if(SCENES[done.to.scene].body){const o=SCENES[done.to.scene].objects[0];openCard(o);}}
+      if(trans.t>=1){const done=trans;trans=null;cooldown=.6;if(SCENES[done.to.scene].body){const o=SCENES[done.to.scene].objects[0];openCard(o,Speech.last===cardText(o)&&!cutOff);}}
     }else{
       if(cooldown>0)cooldown-=dt;
       if(follow&&cur.scene==='solar'){const p=objPos('solar',follow,T);cur.cam.x=lerp(cur.cam.x,p[0],Math.min(1,dt*4));cur.cam.y=lerp(cur.cam.y,p[1],Math.min(1,dt*4));}
@@ -975,21 +1064,21 @@ const MapView=(()=>{
     let region=null;
     for(const o of sc.objects){
       if(o.region){region=o;continue;}
-      if(o.belt){const wx=(sx-W/2)/S+cur.cam.x,wy=(sy-H/2)/S+cur.cam.y;const rn=Math.hypot(wx,wy/SQ);if(rn>206&&rn<250&&!best){best=o;bestR=1e8;}continue;}
-      const p=objPos(key,o,T),x=(p[0]-cur.cam.x)*S+W/2,y=(p[1]-cur.cam.y)*S+H/2;const pr=Math.max(objR(key,o)*S,W<520?16:13)+4;const d=Math.hypot(sx-x,sy-y);
+      if(o.belt){const wx=(sx-W/2-shX)/S+cur.cam.x,wy=(sy-H/2-shY)/S+cur.cam.y;const rn=Math.hypot(wx,wy/SQ);if(rn>206&&rn<250&&!best){best=o;bestR=1e8;}continue;}
+      const p=objPos(key,o,T),x=(p[0]-cur.cam.x)*S+W/2+shX,y=(p[1]-cur.cam.y)*S+H/2+shY;const pr=Math.max(objR(key,o)*S,W<520?16:13)+4;const d=Math.hypot(sx-x,sy-y);
       if(d<=pr&&pr<bestR){best=o;bestR=pr;}
     }
-    if(!best&&region){const wx=(sx-W/2)/S+cur.cam.x,wy=(sy-H/2)/S+cur.cam.y;if(Math.hypot(wx,wy/SQ)<490)best=region;}
+    if(!best&&region){const wx=(sx-W/2-shX)/S+cur.cam.x,wy=(sy-H/2-shY)/S+cur.cam.y;if(Math.hypot(wx,wy/SQ)<490)best=region;}
     return best;
   }
 
   /* ---- zooming ---- */
   function zoomAt(sx,sy,f){
-    if(trans)return;const key=cur.scene,sc=SCENES[key];const S=fit(sc)*cur.cam.z;const wx=(sx-W/2)/S+cur.cam.x,wy=(sy-H/2)/S+cur.cam.y;
+    if(trans)return;const key=cur.scene,sc=SCENES[key];const S=fit(sc)*cur.cam.z;const wx=(sx-W/2-shX)/S+cur.cam.x,wy=(sy-H/2-shY)/S+cur.cam.y;
     let nz=cur.cam.z*f;
     if(nz>sc.zMax){cur.cam.z=sc.zMax;if(cooldown<=0)tryEnter(wx,wy);return;}
     if(nz<sc.zMin){cur.cam.z=sc.zMin;if(cooldown<=0&&!exitUp())cur.cam={x:0,y:0,z:sc.zMin};return;}
-    cur.cam.z=nz;const S2=fit(sc)*nz;cur.cam.x=wx-(sx-W/2)/S2;cur.cam.y=wy-(sy-H/2)/S2;clampCam(key,cur.cam);
+    cur.cam.z=nz;const S2=fit(sc)*nz;cur.cam.x=wx-(sx-W/2-shX)/S2;cur.cam.y=wy-(sy-H/2-shY)/S2;clampCam(key,cur.cam);
   }
   function tryEnter(wx,wy){
     const key=cur.scene,sc=SCENES[key],S=fit(sc)*cur.cam.z;let best=null,bd=Math.min(W,H)*.45;
@@ -1016,10 +1105,10 @@ const MapView=(()=>{
     if(ptrs.size<2)pinchD=0;if(ptrs.size===0)downInfo=null;};
   stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
   stage.addEventListener('wheel',e=>{if(e.target.closest('.card'))return;e.preventDefault();const r=stage.getBoundingClientRect();const dy=e.deltaMode===1?e.deltaY*16:e.deltaY;zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-clamp(dy,-120,120)*.0018));},{passive:false});
-  $('#zoomIn').addEventListener('click',()=>{const c=follow?centerOf(follow):[W/2,H/2];zoomAt(c[0],c[1],1.6);});
-  $('#zoomOut').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.6));
+  $('#zoomIn').addEventListener('click',()=>{const c=follow?centerOf(follow):[W/2+shX,H/2+shY];zoomAt(c[0],c[1],1.6);});
+  $('#zoomOut').addEventListener('click',()=>zoomAt(W/2+shX,H/2+shY,1/1.6));
   $('#zoomHome').addEventListener('click',()=>{follow=null;goTo('solar');});
-  function centerOf(o){const S=fit(SCENES[cur.scene])*cur.cam.z,p=objPos(cur.scene,o,T);return [(p[0]-cur.cam.x)*S+W/2,(p[1]-cur.cam.y)*S+H/2];}
+  function centerOf(o){const S=fit(SCENES[cur.scene])*cur.cam.z,p=objPos(cur.scene,o,T);return [(p[0]-cur.cam.x)*S+W/2+shX,(p[1]-cur.cam.y)*S+H/2+shY];}
 
   /* ---- header, hint, list of things ---- */
   const hintEl=$('#mapHint'),crumbs=$('#crumbs'),things=$('#things');
@@ -1029,14 +1118,16 @@ const MapView=(()=>{
     crumbs.innerHTML='';const c=chain(cur.scene);
     c.forEach((k,i)=>{if(i){const s=document.createElement('span');s.className='crumb-sep';s.textContent='›';s.setAttribute('aria-hidden','true');crumbs.appendChild(s);}
       const b=document.createElement('button');b.type='button';b.className='crumb';b.textContent=SHORT[k]||SCENES[k].title;if(k===cur.scene)b.setAttribute('aria-current','page');b.addEventListener('click',()=>{follow=null;goTo(k);});crumbs.appendChild(b);});
-    things.innerHTML='<span class="things-label">Explore here:</span>';
-    sc.objects.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='thing';b.innerHTML=`<span class="thing-dot" style="--c:${o.col}"></span>`;b.appendChild(document.createTextNode(o.name));
+    things.innerHTML='';
+    sc.objects.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='thing';b.appendChild(Thumb.make(o.id));b.appendChild(document.createTextNode(o.name));
       b.addEventListener('click',()=>{openCard(o);if(cur.scene==='solar'&&o.body)follow=o;});things.appendChild(b);});
   }
 
   /* ---- fact card ---- */
   const card=$('#factCard');
-  function openCard(o){
+  let cutOff=false;
+  const cardText=o=>`${o.name}. ${o.facts.join(' ')}`;
+  function openCard(o,quiet){
     selected=o;card.hidden=false;hintEl.hidden=true;
     $('#cardKind').textContent=o.kind;$('#cardTitle').textContent=o.name;$('#cardSwatch').style.setProperty('--chap',o.col);
     const ul=$('#cardFacts');ul.innerHTML='';o.facts.forEach(f=>{const li=document.createElement('li');li.textContent=f;ul.appendChild(li);});
@@ -1046,9 +1137,10 @@ const MapView=(()=>{
     if(o.earth3d)add('Explore Earth, Moon and Sun in 3D',ICON.globe,true,()=>Router.show('earth-moon-sun'));
     if(o.enter&&o.enter!==cur.scene&&!SCENES[cur.scene].body)add(o.enterLabel||'Zoom in',ICON.zoom,!o.life&&!o.earth3d,()=>{follow=null;enter(o);});
     if(o.goto)add(o.gotoLabel,ICON.zoom,false,()=>goTo(o.goto));
-    if(Speech.ok)add('Read to me',ICON.speak,false,()=>Speech.speak(`${o.name}. ${o.facts.join(' ')}`));
+    card.scrollTop=0;if(!quiet)Speech.speak(cardText(o));
   }
-  function closeCard(){selected=null;card.hidden=true;hintEl.hidden=false;Speech.stop();}
+  function closeCard(){cutOff=Speech.busy();selected=null;card.hidden=true;hintEl.hidden=false;Speech.stop();}
+  if(Speech.ok)$('#cardSay').addEventListener('click',()=>{if(selected)Speech.toggle(cardText(selected));});else $('#cardSay').hidden=true;
   $('#cardClose').addEventListener('click',closeCard);
 
   updateHeader();
@@ -1152,7 +1244,7 @@ const Star=(()=>{
       {chip:'Black hole',col:'#ffa94d',dur:11,draw:dBlackHole,title:'Or a black hole',when:'an incredibly long time',text:'If the star was really, really heavy, its middle squashes down even more and becomes a black hole. Its gravity is so strong that nothing can escape, not even light.',fact:'We cannot see a black hole itself, but we can see the hot, glowing stuff swirling around it.'},
       {chip:'Star stuff',col:'#ff8fc4',dur:13,draw:dStuff(true),title:'Star stuff goes round again',when:'forever and ever',text:'The explosion throws everything the star made out into space, like oxygen, calcium and iron. This star stuff mixes into new clouds, where new stars and planets are born. The story starts again!',fact:'The calcium in your bones and the iron in your blood were made inside stars long ago. You are made of star stuff!'}]};
   const state={path:'sun',t:0,playing:false,ended:false,started:false};
-  let starts=[],total=0,lastIdx=-1,dragging=false,readAloud=false;
+  let starts=[],total=0,lastIdx=-1,dragging=false,readAloud=Speech.ok;
   const chs=()=>CHAPTERS[state.path];
   function computeStarts(){starts=[];total=0;for(const c of chs()){starts.push(total);total+=c.dur;}}
   function idxAt(t){const l=chs();for(let i=l.length-1;i>=0;i--)if(t>=starts[i])return i;return 0;}
@@ -1241,7 +1333,7 @@ const Earth3D=(()=>{
     sunMesh=new THREE.Mesh(new THREE.SphereGeometry(5,48,32),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(Tex.get('sun').canvas)}));scene.add(sunMesh);
     {const gc=document.createElement('canvas');gc.width=gc.height=256;const g=gc.getContext('2d');const gr=g.createRadialGradient(128,128,0,128,128,128);gr.addColorStop(0,'rgba(255,230,160,1)');gr.addColorStop(.2,'rgba(255,190,90,.55)');gr.addColorStop(.5,'rgba(255,140,40,.15)');gr.addColorStop(1,'rgba(255,120,30,0)');g.fillStyle=gr;g.fillRect(0,0,256,256);
       const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));sp.scale.set(32,32,1);scene.add(sp);}
-    scene.add(new THREE.PointLight(0xffffff,1.75,0));scene.add(new THREE.AmbientLight(0x3a4670,.3));
+    scene.add(new THREE.PointLight(0xffffff,1.35,0));scene.add(new THREE.AmbientLight(0x3a4670,.3));
     earthOrbit=new THREE.Group();scene.add(earthOrbit);tiltGroup=new THREE.Group();earthOrbit.add(tiltGroup);
     const etex=new THREE.Texture(EARTH_IMG);if(EARTH_IMG.complete&&EARTH_IMG.naturalWidth)etex.needsUpdate=true;else EARTH_IMG.addEventListener('load',()=>{etex.needsUpdate=true;});
     earthMesh=new THREE.Mesh(new THREE.SphereGeometry(2,72,48),new THREE.MeshPhongMaterial({map:etex,specular:0x0b1220,shininess:8}));tiltGroup.add(earthMesh);
@@ -1365,7 +1457,7 @@ const Earth3D=(()=>{
     g.strokeStyle='rgba(255,255,255,.25)';g.lineWidth=1.5;g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();}
 
   // controls wiring
-  document.querySelectorAll('#viewEarth .tab').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  document.querySelectorAll('#viewEarth .tab').forEach(b=>b.addEventListener('click',()=>{setMode(b.dataset.mode);Speech.speak(say());}));
   document.querySelectorAll('#viewEarth .speed').forEach(b=>b.addEventListener('click',()=>{setSpeed(b.dataset.speed);setPlaying(true);}));
   $('#e3Play').addEventListener('click',()=>setPlaying(!st.playing));
   $('#e3Now').addEventListener('click',()=>{st.T=nowT();st.frozen=null;if(SPEEDS[st.speed]>1.5)setSpeed('slow');});
@@ -1376,7 +1468,8 @@ const Earth3D=(()=>{
   for(const id of ['#e3Date','#e3Time']){const el=$(id);el.addEventListener('pointerdown',()=>{el.dataset.drag='1';});const clr=()=>{delete el.dataset.drag;};el.addEventListener('pointerup',clr);el.addEventListener('pointercancel',clr);el.addEventListener('change',clr);}
   $('#e3Tilt').addEventListener('input',e=>{st.tilt=+e.target.value;readT=0;});
   $('#e3TiltReset').addEventListener('click',()=>{st.tilt=23.44;$('#e3Tilt').value='23.5';readT=0;});
-  $('#e3Read').addEventListener('click',()=>{const M=MODES[st.mode];Speech.speak(`${M.title}. ${M.text} Try this: ${M.tryText}`);});
+  const say=()=>{const M=MODES[st.mode];return `${M.title}. ${M.text} Try this: ${M.tryText}`;};
+  $('#e3Read').addEventListener('click',()=>Speech.toggle(say()));
   if(!Speech.ok)$('#e3Read').hidden=true;
 
   let first=true;
@@ -1384,6 +1477,7 @@ const Earth3D=(()=>{
     if(!init())return;
     if(first){first=false;st.T=nowT();setPlaying(true);setMode('day');tween=null;
       const th=theta(st.T);cam.az=th-.5;cam.pol=1.18;cam.dist=9.5;cam.follow='earth';}
+    Speech.speak(say());
   }
   setMode('day');setPlaying(true);
   return {frame,enter};
@@ -1523,7 +1617,7 @@ const Explore=(()=>{
     const sm=new THREE.Mesh(new THREE.SphereGeometry(SIZE.sun,64,40),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(Tex.get('sun').canvas)}));sun.group.add(sm);sun.mesh=sm;pick.push(sm);sm.userData.b=sun;
     {const gc=document.createElement('canvas');gc.width=gc.height=256;const g=gc.getContext('2d');const gr=g.createRadialGradient(128,128,0,128,128,128);gr.addColorStop(0,'rgba(255,230,160,1)');gr.addColorStop(.2,'rgba(255,190,90,.5)');gr.addColorStop(.5,'rgba(255,140,40,.12)');gr.addColorStop(1,'rgba(255,120,30,0)');g.fillStyle=gr;g.fillRect(0,0,256,256);
       const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));sp.scale.set(44,44,1);sun.group.add(sp);glowTex=sp.material.map;}
-    scene.add(new THREE.PointLight(0xffffff,1.6,0));scene.add(new THREE.AmbientLight(0x3a4670,.22));
+    scene.add(new THREE.PointLight(0xffffff,1.08,0));scene.add(new THREE.AmbientLight(0x3a4670,.22));
     // planets
     for(const k of PLANETS){
       const b=addBody(k,factsOf(k),SIZE[k],k==='pluto'?'dwarf':'planet');
@@ -1664,7 +1758,7 @@ const Explore=(()=>{
       const u=GALILEAN.includes(m[0])?gal[GALILEAN.indexOf(m[0])]:TAU*(jd-2451545)/m[4]+m[6];
       const d=m[2]*P.radius;b.group.position.copy(P.pos).addScaledVector(e1,Math.cos(u)*d).addScaledVector(e2,Math.sin(u)*d);b.pos.copy(b.group.position);b.mesh.lookAt(P.pos);}
     // space station (height above Earth drawn 4 times bigger)
-    const s=Astro.iss(jd),sr=Math.hypot(s[0],s[1],s[2]),k=(1+(sr-6371)/6371*4)/sr;bodies.iss.alt=sr-6371;bodies.iss.speed=s.speed;
+    const s=Astro.iss(jd),sr=Math.hypot(s[0],s[1],s[2]),k=(1+(sr-6371)/6371*4)/sr;bodies.iss.alt=sr-6371;bodies.iss.speed=s.speed;bodies.iss.old=Math.abs(s.daysOld)>25;
     issGroup.position.set(s[0]*k,s[2]*k,-s[1]*k);issGroup.lookAt(earthEq.localToWorld(V.a.set(0,0,0)));
     issGroup.getWorldPosition(bodies.iss.pos);youPin.getWorldPosition(bodies.you.pos);
     // orbit paths, belt
@@ -1691,6 +1785,7 @@ const Explore=(()=>{
     if(ship.on)setShip(false);
     const fromPoint=ctl.point.clone();const off=V.a.copy(camera.position).sub(b.pos);let s=sph(off);
     let dist={sun:b.radius*5,iss:.25,belt:40,moon:b.radius*7,galaxy:b.radius*2.4,blackhole:6000,nebula:b.radius*4,cluster:b.radius*5,star:b.radius*6}[b.type]||b.radius*5;
+    if(b.type!=='you')dist*=clamp(.95/camera.aspect,1,2.200)*(b.key==='saturn'?1.200:1); // tall screens: step back so it fits
     if(b.viewDir)s=sph(b.viewDir.clone());
     if(b.type==='you'){dist=2.6;const n=V.b.copy(bodies.you.pos).sub(bodies.earth.pos);s=sph(n);}
     if(b.type==='planet'||b.type==='dwarf'){const toSun=sph(V.c.copy(b.pos).negate());s.az=toSun.az+.7;s.pol=1.15;}
@@ -1700,9 +1795,10 @@ const Explore=(()=>{
     tween={fromPoint,from,to:{az:from.az+daz,pol:(b.type==='you'||b.viewDir)?s.pol:clamp(s.pol,.2,Math.PI-.2),dist},t:0,dur:clamp(Math.log(Math.max(from.dist,dist,fromPoint.distanceTo(b.pos))/Math.min(from.dist,dist)+1)*.5,1.2,4.5)};
     ctl.target=tgt;
   }
+  const TOUCH=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
   function setShip(on){
-    ship.on=on;$('#xShip').setAttribute('aria-pressed',String(on));$('#xHud').hidden=!on;$('#xPad').hidden=!on;$('#xCross').hidden=!on;$('#xHint').textContent=on?'Arrow keys to fly: ↑ forward, ↓ back, ← → turn. Drag to look up and down. Hold Shift to go faster.':'Drag to look around · scroll or pinch to zoom · tap a name to fly there';
-    if(on){closeCard();tween=null;const e=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');ship.yaw=e.y;ship.pitch=e.x;ship.vel=0;}
+    ship.on=on;$('#xShip').setAttribute('aria-pressed',String(on));$('#xHud').hidden=!on;$('#xPad').hidden=!on;$('#xCross').hidden=!on;$('#xHint').textContent=on?(TOUCH?'Hold the arrows to fly · drag to look around':'Arrow keys to fly: ↑ forward, ↓ back, ← → turn. Drag to look up and down. Hold Shift to go faster.'):'Drag to look around · pinch or scroll to zoom · tap a name to fly there';
+    if(on){closeCard();tween=null;const e=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');ship.yaw=e.y;ship.pitch=e.x;ship.vel=0;Speech.speak('Spaceship ready! Hold the up arrow to fly forward. Drag to look around.');}
     else{const n=nearest().b;ctl.target=n;ctl.point.copy(n.pos);const s=sph(V.a.copy(camera.position).sub(n.pos));ctl.az=s.az;ctl.pol=s.pol;ctl.dist=Math.max(s.d,minDist(n));for(const k in keys)keys[k]=false;}
   }
 
@@ -1727,12 +1823,18 @@ const Explore=(()=>{
       else ctl.point.copy(live);
       const sp=Math.sin(ctl.pol);camera.position.set(ctl.point.x+ctl.dist*sp*Math.sin(ctl.az),ctl.point.y+ctl.dist*Math.cos(ctl.pol),ctl.point.z+ctl.dist*sp*Math.cos(ctl.az));camera.lookAt(ctl.point);
     }
+    slide(dt);
     issGroup.children[0].visible=camera.position.distanceTo(bodies.iss.pos)<3;
     starfield.position.copy(camera.position);starfield.material.opacity=.85*(1-seg(camera.position.length(),3000,25000));
     renderer.render(scene,camera);
     labels();
     readT-=dt;if(readT<=0){readT=.25;texts();}
   }
+  // slide the picture out from under an open card
+  let offX=0,offY=0;
+  function slide(dt){const w=stage.clientWidth,h=stage.clientHeight,c=$('#xCard'),open=!c.hidden&&!ship.on,q=Math.min(1,dt*5);
+    offX=lerp(offX,open&&w>600?c.offsetWidth/2:0,q);offY=lerp(offY,open&&w<=600?c.offsetHeight/2-20:0,q);
+    if(Math.abs(offX)+Math.abs(offY)<.5){if(camera.view)camera.clearViewOffset();}else camera.setViewOffset(w,h,-offX,offY,w,h);}
   const PRI={sun:1,galaxy:2.5,blackhole:3,star:3.5,nebula:3.5,cluster:3.5,planet:3,dwarf:4,moon:5,iss:5,you:5,belt:6};
   function labels(){
     const r=stage.getBoundingClientRect(),cam=camera.position,ed=cam.distanceTo(bodies.earth.pos),cand=[];
@@ -1748,12 +1850,13 @@ const Explore=(()=>{
       if(show){V.c.copy(b.pos).project(camera);if(V.c.z>1||Math.abs(V.c.x)>1.05||Math.abs(V.c.y)>1.05)show=false;}
       if(!show){el.hidden=true;continue;}
       const rad=b.type==='iss'?.07:b.type==='belt'?0:b.type==='galaxy'?b.radius*.35:b.type==='nebula'?b.radius*.6:b.radius*1.2;const px=Math.min(rad*r.height/Math.max(.01,cam.distanceTo(b.pos))*.95,r.height*.4)+14;
-      const x=(V.c.x+1)/2*r.width,y=(1-V.c.y)/2*r.height-px;
+      const x=(V.c.x+1)/2*r.width,y=(1-V.c.y)/2*r.height;
       const pri=b===selected?0:k==='earth'?2:(PRI[b.type]||5)-(b.type==='planet'?b.radius/10:0);
-      cand.push({b,x,y,w:b.name.length*7.2+22,pri});}
+      cand.push({b,x,y,px,w:b.name.length*7.2+22,pri});}
     cand.sort((p,q)=>p.pri-q.pri);const placed=[];
-    for(const c of cand){const hit=placed.some(o=>Math.abs(o.x-c.x)<(o.w+c.w)/2+2&&Math.abs(o.y-c.y)<22);
-      if(hit){c.b.el.hidden=true;continue;}placed.push(c);const el=c.b.el;el.hidden=false;
+    for(const c of cand){const at=[[0,-c.px],[0,c.px],[c.px+c.w/2-6,0],[-c.px-c.w/2+6,0]],x0=c.x,y0=c.y;let ok2=false;
+      for(const k of c.pri<5?[c.b.side||0,0,1,2,3]:[0]){c.x=x0+at[k][0];c.y=y0+at[k][1];if(!placed.some(o=>Math.abs(o.x-c.x)<(o.w+c.w)/2+2&&Math.abs(o.y-c.y)<24)){ok2=true;c.b.side=k;break;}}
+      if(!ok2){c.b.el.hidden=true;continue;}placed.push(c);const el=c.b.el;el.hidden=false;
       el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px) translate(-50%,-50%)`;el.classList.toggle('sel',c.b===selected);}
     const near=ed<25;youPin.children[1].visible=near;issGroup.children[1].visible=near;issLine.visible=ed<40;
   }
@@ -1774,7 +1877,7 @@ const Explore=(()=>{
     if(b.type==='planet'||b.type==='dwarf'){const de=Math.hypot(b.au[0]-E[0],b.au[1]-E[1],b.au[2]-E[2])*AUKM,lm=Math.hypot(...b.au)*8.317;return `Right now it is ${fmt(de)} million km from Earth. Sunlight takes ${lm<90?'about '+Math.round(lm)+' minutes':'about '+fmt(lm/60)+' hours'} to reach it.`;}
     if(b.key==='moon')return `Right now it is about ${fmt(Math.round(b.km/1000)*1000)} km from Earth.`;
     if(b.type==='moon'){const days=Math.abs(b.def[4]);return `It goes round ${bodies[b.parent].name} once every ${days<2?fmt(days*24)+' hours':fmt(days)+' days'}${GALILEAN.includes(b.key)?'. It is shown where it really is today.':'. Its exact spot here is a guess.'}`;}
-    if(b.type==='iss')return `Right now it is about ${Math.round(b.alt/10)*10} km above Earth, flying at about ${fmt(Math.round(b.speed/100)*100)} km an hour.`;
+    if(b.type==='iss')return `It is about ${Math.round(b.alt/10)*10} km above Earth, flying at about ${fmt(Math.round(b.speed/100)*100)} km an hour.${b.old?' Its exact spot here is a guess.':''}`;
     if(b.key==='milkyway'||b.key==='sgra')return `Our Sun is about ${fmtLy(b.ly)} light years from the middle of the Milky Way.`;
     if(b.ly)return `It is about ${fmtLy(b.ly)} light years away. The light we see from it set off about ${fmtLy(b.ly)} years ago.`;
     if(b.type==='you'){const lit=V.a.copy(b.pos).sub(bodies.earth.pos).dot(V.b.copy(bodies.earth.pos).negate())>0;return `${place.name}: it is ${lit?'daytime':'night-time'} there right now, because that side of Earth is facing ${lit?'towards':'away from'} the Sun.`;}
@@ -1792,14 +1895,16 @@ const Explore=(()=>{
     if(b.type==='sun'||b.life)add(b.life==='giant'?"Watch a giant star's life":'Watch the life of a star',ICON.star,true,()=>Router.show('life-of-a-star',{path:b.life||'sun'}));
     if(b.key==='earth'||b.key==='moon')add('Day, night and seasons',ICON.globe,true,()=>Router.show('earth-moon-sun'));
     if(b.type==='you')add('Change my place','<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>',false,openPlace);
-    if(Speech.ok)add('Read to me',ICON.speak,false,()=>Speech.speak(`${b.name}. ${b.facts.join(' ')} ${liveText(b)}`));
+    root.classList.add('carded');c.scrollTop=0;Speech.speak(cardText(b));
     if(fly)flyTo(b);
   }
-  function closeCard(){selected=null;$('#xCard').hidden=true;$('#xHint').hidden=false;Speech.stop();}
+  const cardText=b=>`${b.name}. ${b.facts.join(' ')}`;
+  if(Speech.ok)$('#xSay').addEventListener('click',()=>{if(selected)Speech.toggle(`${cardText(selected)} ${liveText(selected)}`);});else $('#xSay').hidden=true;
+  function closeCard(){selected=null;root.classList.remove('carded');$('#xCard').hidden=true;$('#xHint').hidden=false;Speech.stop();}
 
   /* ---- my place ---- */
   function savePlace(p){place=p;try{localStorage.setItem('spaceExplorer.place',JSON.stringify(p));}catch(_){}setPlaceMarker();$('#xPlaceBox').hidden=true;if(ok){select(bodies.you,true);}}
-  function openPlace(){const box=$('#xPlaceBox');box.hidden=false;$('#xPlaceMsg').textContent=`Now showing: ${place.name}`;$('#xLat').value=String(place.lat);$('#xLon').value=String(place.lon);}
+  function openPlace(){flyBox.hidden=true;const box=$('#xPlaceBox');box.hidden=false;$('#xPlaceMsg').textContent=`Now showing: ${place.name}`;$('#xLat').value=String(place.lat);$('#xLon').value=String(place.lon);}
   (function buildPlaces(){const list=$('#xPlaces');PLACES.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent=p[0];b.addEventListener('click',()=>savePlace({name:p[0],lat:p[1],lon:p[2]}));list.appendChild(b);});})();
   $('#xFind').addEventListener('click',()=>{const msg=$('#xPlaceMsg');msg.textContent='Looking…';
     const fail=()=>{msg.textContent="Your browser won't share your location here. Pick the nearest town instead, or type your place's numbers below.";};
@@ -1817,10 +1922,17 @@ const Explore=(()=>{
   $('#xNow').addEventListener('click',()=>{jd=Astro.nowJD();speed='live';playing=true;syncTimeBtns();if(ok)update(true);});
   document.querySelectorAll('#viewExplore .speed').forEach(b=>b.addEventListener('click',()=>{speed=b.dataset.speed;playing=true;if(speed==='live')jd=Astro.nowJD();syncTimeBtns();}));
   function syncTimeBtns(){const p=$('#xPlay');p.innerHTML=playing?ICON.pause:ICON.play;p.setAttribute('aria-label',playing?'Pause time':'Play time');document.querySelectorAll('#viewExplore .speed').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.speed===speed)));}
-  (function buildGo(){const sel=$('#xGo');const groups=[['Sun and planets',['sun',...PLANETS]],['Near Earth',['moon','iss','you']],['Moons',MOONDEF.map(m=>m[0])],['Other',['belt']],['Stars and star nurseries',['pleiades','betelgeuse','orion']],['Galaxies',['milkyway','sgra','lmc','andromeda','sombrero','m87']]];
-    sel.innerHTML='<option value="">Fly to…</option>';
-    for(const [g,keys2] of groups){const og=document.createElement('optgroup');og.label=g;keys2.forEach(k=>{const o=document.createElement('option');o.value=k;const f=k==='you'?EXTRA.you:(factsOf(k)||mapInfo(k));o.textContent=f.name==='M87'?'M87 galaxy':f.name;og.appendChild(o);});sel.appendChild(og);}
-    sel.addEventListener('change',()=>{const k=sel.value;sel.value='';if(k&&ok)select(bodies[k],true);});})();
+  const flyBox=$('#xFlyBox');
+  (function buildGo(){const list=$('#xFlyList');
+    const groups=[['Sun and planets',['sun',...PLANETS]],['Near Earth',['moon','iss','you']],['Moons of other planets',MOONDEF.map(m=>m[0])],['Asteroids and stars',['belt','pleiades','betelgeuse','orion']],['Galaxies',['milkyway','sgra','lmc','andromeda','sombrero','m87']]];
+    for(const [g,ids] of groups){const h=document.createElement('h4');h.textContent=g;const box=document.createElement('div');box.className='x-grid';
+      ids.forEach(k=>{const f=factsOf(k)||mapInfo(k),b=document.createElement('button');b.type='button';b.className='x-pic';b.dataset.fly=k;b.appendChild(Thumb.make(k));b.appendChild(document.createTextNode(f.name==='M87'?'M87 galaxy':f.name));
+        b.addEventListener('click',()=>{flyBox.hidden=true;if(ok)select(bodies[k],true);});box.appendChild(b);});
+      list.append(h,box);}
+    $('#xGo').addEventListener('click',()=>{flyBox.hidden=!flyBox.hidden;flyBox.scrollTop=0;if(!flyBox.hidden)Speech.speak('Where shall we go?');});
+    $('#xFlyClose').addEventListener('click',()=>{flyBox.hidden=true;});})();
+  // keep the card, hint and arrows just above the time buttons, however tall they are
+  {const bar=document.querySelector('.x-time');const fit=()=>{const h=bar.offsetHeight;root.style.setProperty('--xb',(h?h+20:12)+'px');};if('ResizeObserver' in window)new ResizeObserver(fit).observe(bar);}
   const pad=$('#xPad');pad.querySelectorAll('button').forEach(b=>{const k=b.dataset.k;const on=e=>{e.preventDefault();keys[k]=true;},off=()=>{keys[k]=false;};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);});
   document.addEventListener('fullscreenchange',()=>$('#xFull').setAttribute('aria-pressed',String(FS.el()===root)));
 
@@ -1828,7 +1940,7 @@ const Explore=(()=>{
     if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'))return;
     if(e.key==='Shift'){keys.Shift=down;return;}
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();keys[e.key]=down;}
-    if(down&&e.key==='Escape'){if(!$('#xPlaceBox').hidden)$('#xPlaceBox').hidden=true;else if(selected)closeCard();}
+    if(down&&e.key==='Escape'){if(!$('#xPlaceBox').hidden)$('#xPlaceBox').hidden=true;else if(!flyBox.hidden)flyBox.hidden=true;else if(selected)closeCard();}
   }
   addEventListener('keydown',e=>{if(Router.view==='explore-space')onKey(e,true);});
   addEventListener('keyup',e=>{if(Router.view==='explore-space')onKey(e,false);});
@@ -1865,6 +1977,8 @@ const Router=(()=>{
     Speech.stop();
     for(const k in VIEWS)$(VIEWS[k]).hidden=k!==name;
     const changed=view!==name;view=name;
+    $('.app').classList.toggle('sub',name!=='space');
+    document.querySelectorAll('.go-b').forEach(b=>{if(b.dataset.go===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
     if(name==='space')MapView.enter();
     if(name==='life-of-a-star')Star.enter(opts.path);
     if(name==='earth-moon-sun')Earth3D.enter();
@@ -1873,7 +1987,7 @@ const Router=(()=>{
     if(changed&&opts.scroll!==false)window.scrollTo(0,0);
   }
   addEventListener('hashchange',()=>{const n=location.hash.slice(1)||'space';if(n!==view)show(n);});
-  document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.go,{gesture:true})));
+  document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const go=b.dataset.go;if(go===view)return;show(go,{gesture:true,path:go==='life-of-a-star'?'sun':undefined});}));
   document.addEventListener('keydown',e=>{if(view==='life-of-a-star')Star.onKey(e);});
   return {show,get view(){return view;}};
 })();
@@ -1882,6 +1996,7 @@ let lastFrame=performance.now();
 function loop(now){
   const dt=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;
   try{
+    Thumb.pump();
     if(Router.view==='space')MapView.frame(now/1000,dt);
     else if(Router.view==='life-of-a-star')Star.frame(now);
     else if(Router.view==='earth-moon-sun')Earth3D.frame(dt);

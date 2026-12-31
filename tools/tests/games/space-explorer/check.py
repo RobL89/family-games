@@ -47,15 +47,36 @@ with sync_playwright() as pw:
         c.check('Find me closes the place box', not fr.locator('#xPlaceBox').is_visible())
         ctx.close()
 
-    # 3. Sound off: Read to me says nothing (P67), and the game carries on.
-    ctx, pg = c.page(browser, 1366, 768, muted=True)
-    fr, f = c.open_game(pg)
-    quiet = f.evaluate(SOUND_STATE)
-    c.check('sound off: speech and sound are silenced', quiet['flag'] and quiet['speechPatched'] and quiet['quietAudio'], quiet)
-    f.evaluate("location.hash = 'life-of-a-star'"); pg.wait_for_timeout(800)
-    fr.locator('#sRead').click(); pg.wait_for_timeout(300)
-    c.check('sound off: Read to me can be pressed', True)
-    ctx.close()
+    # 3. Her page speaks by itself as things are tapped (since 2026-12-31), so count what really reaches
+    # the browser's voice: some with sound on, none with sound off (P67). The star story must still
+    # carry on in silence, because it waits for each part's speech to end.
+    COUNT = """if (window.SpeechSynthesis) { window.__said = 0; const real = SpeechSynthesis.prototype.speak;
+      SpeechSynthesis.prototype.speak = function (u) { window.__said++; return real.call(this, u); }; }"""
+    for muted in (False, True):
+        label = 'sound off' if muted else 'sound on'
+        ctx, pg = c.page(browser, 1366, 768, muted=muted)
+        ctx.add_init_script(COUNT)
+        fr, f = c.open_game(pg)
+        if muted:
+            quiet = f.evaluate("""() => { const ctx = new AudioContext(); const q = ctx.destination instanceof GainNode && ctx.destination.gain.value === 0;
+              ctx.close(); return { flag: !!window.__fgSoundOff, quietAudio: q }; }""")
+            c.check('sound off: sound is silenced', quiet['flag'] and quiet['quietAudio'], quiet)
+        f.evaluate("location.hash = 'life-of-a-star'"); pg.wait_for_timeout(800)
+        fr.locator('#sNext').click(); pg.wait_for_timeout(300)
+        if fr.locator('#sRead').get_attribute('aria-pressed') != 'true':
+            fr.locator('#sRead').click()
+        fr.locator('#sPrev').click(); pg.wait_for_timeout(600)
+        said = f.evaluate('window.__said')
+        c.check(f'{label}: the star story ' + ('says nothing' if muted else 'speaks by itself'), said == 0 if muted else said > 0, said)
+        if muted:
+            pos = "document.querySelector('#sScrub').getAttribute('aria-valuetext')"
+            before = f.evaluate(pos)
+            if fr.locator('#sPlay').get_attribute('aria-label') != 'Pause':
+                fr.locator('#sPlay').click()
+            pg.wait_for_timeout(12000)
+            c.check('sound off: the star story still moves on', f.evaluate(pos) != before, (before, f.evaluate(pos)))
+            c.check('sound off: still nothing said', f.evaluate('window.__said') == 0)
+        ctx.close()
 
     # 4. Running on its own (GC5): the maker's page, no adapter.
     ctx, pg = c.page(browser, 1366, 768)

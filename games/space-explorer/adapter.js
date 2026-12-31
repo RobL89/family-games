@@ -6,7 +6,7 @@
 //   1. "Find me" in Explore space sets the place to London, England (P71), instead of asking the
 //      device for its location: it presses the game's own London button. The game keeps its own
 //      "My place" on the device; the child can still pick another town or type numbers.
-//   2. Sound off (P67, GC7): "Read to me" says nothing.
+//   2. Sound off (P67, GC7): nothing is spoken. The page speaks by itself when things are tapped.
 // It saves nothing through the wrapper.
 
 import { connect } from '../../shared/bridge.js';
